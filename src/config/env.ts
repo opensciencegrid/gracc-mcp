@@ -80,6 +80,10 @@ export const loadConfig = (): ServerConfig => {
     ),
     defaultIndex: normalizeString(process.env.GRACC_DEFAULT_INDEX, "gracc.osg.summary"),
     allowedIndices: asCsv(process.env.GRACC_ALLOWED_INDICES, ["gracc.osg.summary"]),
+    osdf: {
+      enabled: asBool(process.env.GRACC_ENABLE_OSDF, true),
+      index: normalizeString(process.env.GRACC_OSDF_INDEX, "osdf-summary-*")
+    },
     httpHost: normalizeString(process.env.GRACC_HTTP_HOST, "127.0.0.1"),
     httpPort: asInt(process.env.GRACC_HTTP_PORT, 3333),
     enableSafeQuery: asBool(process.env.GRACC_ENABLE_SAFE_QUERY, true),

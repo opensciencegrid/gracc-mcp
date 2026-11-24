@@ -1,31 +1,10 @@
 import * as z from "zod/v4";
 
-import { FIELD_CAVEATS, KNOWN_ASSUMPTIONS, SOURCE_NOTES } from "../schema/notes.js";
-import { ToolContext } from "./shared.js";
-
-const observedMappingExcerpt = {
-  "@timestamp": "date",
-  EndTime: "date",
-  VOName: "keyword",
-  ReportableVOName: "keyword",
-  ProjectName: "keyword",
-  ResourceType: "keyword",
-  CommonName: "keyword",
-  SiteName: "keyword",
-  OIM_Site: "keyword",
-  OIM_ResourceGroup: "keyword",
-  CoreHours: "double",
-  CpuDuration: "double",
-  CpuDuration_user: "double",
-  CpuDuration_system: "double",
-  Njobs: "float",
-  Processors: "long",
-  WallDuration: "long",
-  GPUHours: "double",
-  GPUs: "long"
-};
+import { datasetIndices, resolveDataset } from "../schema/datasets.js";
+import { datasetSchema, ToolContext } from "./shared.js";
 
 export const getSchemaNotesInputShape = {
+  dataset: datasetSchema,
   include_sources: z
     .boolean()
     .optional()
@@ -33,6 +12,7 @@ export const getSchemaNotesInputShape = {
 };
 
 export const getSchemaNotesOutputShape = {
+  dataset: z.string(),
   verified_on: z.string(),
   default_index: z.string(),
   notes: z.array(z.string()),
@@ -53,12 +33,16 @@ export const getSchemaNotes = async (
   args: z.infer<typeof getSchemaNotesSchema>,
   context: ToolContext
 ) => {
+  const dataset = resolveDataset(context.config, args.dataset);
+  const { definition } = dataset;
+
   return {
-    verified_on: "2026-04-22",
-    default_index: context.config.defaultIndex,
-    notes: KNOWN_ASSUMPTIONS,
-    caveats: FIELD_CAVEATS,
-    observed_mapping_excerpt: observedMappingExcerpt,
-    sources: args.include_sources === false ? [] : SOURCE_NOTES
+    dataset: dataset.id,
+    verified_on: definition.verifiedOn,
+    default_index: datasetIndices(context.config, dataset).defaultIndex,
+    notes: definition.notes,
+    caveats: definition.caveats,
+    observed_mapping_excerpt: definition.observedMapping,
+    sources: args.include_sources === false ? [] : definition.sources
   };
 };

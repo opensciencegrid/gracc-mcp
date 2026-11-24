@@ -53,7 +53,7 @@ export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchCl
     {
       title: "List Supported Dimensions",
       description:
-        "Return the supported GRACC filter fields, grouping fields, date fields, and metrics. Example: call this first to discover valid dimension ids before using top_n_entities or query_usage_summary.",
+        "Return the supported filter fields, grouping fields, date fields, and metrics for a dataset, plus the datasets this server offers: jobs (GRACC job accounting, the default) and osdf (OSDF data transfers). Call this first to discover valid ids before using top_n_entities or query_usage_summary.",
       inputSchema: listDimensionsInputShape,
       outputSchema: listDimensionsOutputShape
     },
@@ -65,7 +65,7 @@ export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchCl
     {
       title: "Query Usage Summary",
       description:
-        "Return aggregate GRACC usage metrics over a required time range with optional exact-match filters. Example filters: {\"vo_name\":\"ligo\",\"resource_type\":\"Payload\"}.",
+        "Return aggregate usage metrics over a required time range with optional exact-match filters. Use dataset \"jobs\" (default) for job accounting, e.g. filters {\"vo_name\":\"ligo\"}, or \"osdf\" for OSDF data transfers, e.g. bytes_read for {\"namespace\":\"/ospool\"}.",
       inputSchema: queryUsageSummaryInputShape,
       outputSchema: queryUsageSummaryOutputShape
     },
@@ -77,7 +77,7 @@ export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchCl
     {
       title: "Top N Entities",
       description:
-        "Return the top N values for a supported grouping dimension ranked by a selected metric. Example: top project_name values by core_hours for April 2026.",
+        "Return the top N values for a supported grouping dimension ranked by a selected metric. Examples: top project_name values by core_hours for April 2026 (jobs); top namespace values by bytes_read last month (dataset \"osdf\").",
       inputSchema: topNEntitiesInputShape,
       outputSchema: topNEntitiesOutputShape
     },
@@ -89,7 +89,7 @@ export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchCl
     {
       title: "Time Series Usage",
       description:
-        "Return a date histogram over a required time range for a selected metric. Supported intervals are day, week, and month.",
+        "Return a date histogram over a required time range for a selected metric, from the jobs dataset (default) or the osdf dataset. Supported intervals are day, week, and month.",
       inputSchema: timeSeriesUsageInputShape,
       outputSchema: timeSeriesUsageOutputShape
     },
@@ -101,7 +101,7 @@ export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchCl
     {
       title: "Get Schema Notes",
       description:
-        "Return concise field guidance, source references, and known caveats derived from GRACC public docs and observed public mappings.",
+        "Return concise field guidance, source references, and known caveats for a dataset (jobs by default, or osdf), derived from public docs and observed public mappings.",
       inputSchema: getSchemaNotesInputShape,
       outputSchema: getSchemaNotesOutputShape
     },

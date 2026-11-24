@@ -1,7 +1,7 @@
 import * as z from "zod/v4";
 
 import { buildTopNQuery } from "../query/builders.js";
-import { resolveDimension, resolveMetric } from "../schema/registry.js";
+import { resolveDataset } from "../schema/datasets.js";
 import {
   assertAllowedIndex,
   assertSupportedDateField,
@@ -11,20 +11,21 @@ import {
   validateDateRange,
   validateTopN
 } from "../validation/common.js";
-import { filtersSchema, ToolContext } from "./shared.js";
+import { datasetSchema, filtersSchema, ToolContext } from "./shared.js";
 
 export const topNEntitiesInputShape = {
+  dataset: datasetSchema,
   start: z.string().describe("Inclusive ISO-8601 start date or datetime."),
   end: z.string().describe("Exclusive ISO-8601 end date or datetime."),
   dimension: z
     .string()
     .describe(
-      "Grouping dimension id or field name such as vo_name, project_name, site_name, resource_type, or common_name."
+      "Grouping dimension id or field name. jobs: vo_name, project_name, site_name, resource_type, common_name, and more. osdf: namespace, site, server_hostname, user_domain."
     ),
   metric: z
     .string()
     .optional()
-    .describe("Ranking metric. Defaults to core_hours."),
+    .describe("Ranking metric. Defaults to core_hours for jobs and bytes_read for osdf."),
   limit: z.number().int().optional().describe("Maximum bucket count. Defaults to 10."),
   filters: filtersSchema.optional(),
   date_field: z.enum(["end_time", "timestamp"]).optional(),
@@ -32,6 +33,7 @@ export const topNEntitiesInputShape = {
 };
 
 export const topNEntitiesOutputShape = {
+  dataset: z.string(),
   index: z.string(),
   date_field: z.string(),
   dimension: z.object({
@@ -70,15 +72,17 @@ export const topNEntities = async (
   args: z.infer<typeof topNEntitiesSchema>,
   context: ToolContext
 ) => {
-  const index = assertAllowedIndex(context.config, args.index);
-  const dateFieldId = assertSupportedDateField(args.date_field);
+  const dataset = resolveDataset(context.config, args.dataset);
+  const index = assertAllowedIndex(context.config, args.index, dataset);
+  const dateFieldId = assertSupportedDateField(args.date_field, dataset);
   const range = validateDateRange(args.start, args.end, context.config);
-  const filters = normalizeFilters(args.filters ?? {}, context.config);
-  const dimensionId = assertSupportedDimensionId(args.dimension);
-  const metricId = assertSupportedMetricIds([args.metric ?? "core_hours"])[0];
+  const filters = normalizeFilters(args.filters ?? {}, context.config, dataset);
+  const dimensionId = assertSupportedDimensionId(args.dimension, dataset);
+  const metricId = assertSupportedMetricIds([args.metric ?? dataset.defaultMetric], dataset)[0];
   const limit = validateTopN(args.limit, context.config);
 
   const response = await context.client.search(index, buildTopNQuery({
+    dataset,
     start: range.start,
     end: range.end,
     filters,
@@ -89,8 +93,8 @@ export const topNEntities = async (
     dateFieldId
   }));
 
-  const dimension = resolveDimension(dimensionId);
-  const metric = resolveMetric(metricId);
+  const dimension = dataset.resolveDimension(dimensionId);
+  const metric = dataset.resolveMetric(metricId);
 
   if (!dimension || !metric) {
     throw new Error("Failed to resolve dimension or metric metadata.");
@@ -103,6 +107,7 @@ export const topNEntities = async (
   }>;
 
   return {
+    dataset: dataset.id,
     index,
     date_field: dateFieldId,
     dimension: {

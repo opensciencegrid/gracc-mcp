@@ -1,19 +1,22 @@
 import * as z from "zod/v4";
 
+import { resolveDataset } from "../schema/datasets.js";
 import { assertAllowedIndex } from "../validation/common.js";
 import { buildSafeQueryBody } from "../validation/safeQuery.js";
-import { ToolContext } from "./shared.js";
+import { datasetSchema, ToolContext } from "./shared.js";
 
 export const runSafeQueryInputShape = {
-  index: z.string().optional().describe("Optional allowlisted index. Defaults to gracc.osg.summary."),
+  dataset: datasetSchema,
+  index: z.string().optional().describe("Optional allowlisted index. Defaults to the dataset's index."),
   body: z
     .record(z.string(), z.unknown())
     .describe(
-      "Constrained OpenSearch _search body. query is required and must include a bounded ISO 8601 range on EndTime or @timestamp (top level or in bool.filter). Supports term/terms/range/bool(filter, must_not) clauses and terms/date_histogram/sum/value_count aggregations on allowlisted fields. size defaults to 0."
+      "Constrained OpenSearch _search body. query is required and must include a bounded ISO 8601 range on the dataset's date field (jobs: EndTime or @timestamp; osdf: @timestamp), at the top level or in bool.filter. Supports term/terms/range/bool(filter, must_not) clauses and terms/date_histogram/sum/value_count aggregations on the dataset's allowlisted fields. size defaults to 0."
     )
 };
 
 export const runSafeQueryOutputShape = {
+  dataset: z.string(),
   index: z.string(),
   took: z.number(),
   timed_out: z.boolean(),
@@ -35,11 +38,13 @@ export const runSafeQuery = async (
   args: z.infer<typeof runSafeQuerySchema>,
   context: ToolContext
 ) => {
-  const index = assertAllowedIndex(context.config, args.index);
-  const body = buildSafeQueryBody(args.body, context.config);
+  const dataset = resolveDataset(context.config, args.dataset);
+  const index = assertAllowedIndex(context.config, args.index, dataset);
+  const body = buildSafeQueryBody(args.body, context.config, dataset);
 
   const response = await context.client.search(index, body);
   const payload = {
+    dataset: dataset.id,
     index,
     took: response.took,
     timed_out: response.timed_out,

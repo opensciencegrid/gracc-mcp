@@ -44,13 +44,18 @@ Not allowed:
 
 ## Supported Indices
 
-Current default and allowlisted index:
+Each dataset in `src/schema/datasets.ts` has its own allowlisted index:
 
-- `gracc.osg.summary`
+- `jobs` (default): `gracc.osg.summary`
+- `osdf`: `osdf-summary-*` (`GRACC_OSDF_INDEX`), the daily OSDF transfer summaries
 
 Observed public backing indices were seen during development, but the code should continue using the documented alias unless a deliberate schema update is made.
 
+Never query the raw OSDF records (`xrd-stash*`): they contain usernames, file paths and client addresses.
+
 ## Supported Fields
+
+### `jobs`
 
 Primary dimensions:
 
@@ -79,6 +84,14 @@ Primary metrics:
 - `GPUHours`
 - `GPUs`
 
+### `osdf`
+
+Dimensions: `dirname1` (exposed as `namespace`), `site`, `server_hostname`, `user_domain`, `@timestamp`.
+
+Metrics: `read_sum`, `write_sum`, `readv_sum`, `doc_count`.
+
+Do not expose `dirname2`, `logical_dirname` or any other path below the top-level namespace: they often contain usernames.
+
 ## Coding Standards
 
 - Keep the core server vendor-neutral.
@@ -103,7 +116,7 @@ GRACC_LIVE_TESTS=1 npm run test:live
 When adding a new dimension or metric:
 
 1. Verify it exists in public docs, public mappings, or both.
-2. Add it to `src/schema/registry.ts`.
+2. Add it to `src/schema/registry.ts` (jobs) or `src/schema/osdf.ts` (osdf). A new dataset goes in `src/schema/datasets.ts`.
 3. Add any caveat to `src/schema/notes.ts`.
 4. Decide whether it is filterable, groupable, or metric-only.
 5. Update validation allowlists if needed.

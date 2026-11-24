@@ -1,7 +1,7 @@
 import * as z from "zod/v4";
 
 import { buildTimeSeriesQuery } from "../query/builders.js";
-import { resolveMetric } from "../schema/registry.js";
+import { resolveDataset } from "../schema/datasets.js";
 import {
   assertAllowedIndex,
   assertSupportedDateField,
@@ -11,15 +11,16 @@ import {
   validateDateRange,
   validateTimeSeriesInterval
 } from "../validation/common.js";
-import { filtersSchema, ToolContext } from "./shared.js";
+import { datasetSchema, filtersSchema, ToolContext } from "./shared.js";
 
 export const timeSeriesUsageInputShape = {
+  dataset: datasetSchema,
   start: z.string().describe("Inclusive ISO-8601 start date or datetime."),
   end: z.string().describe("Exclusive ISO-8601 end date or datetime."),
   metric: z
     .string()
     .optional()
-    .describe("Series metric. Defaults to core_hours."),
+    .describe("Series metric. Defaults to core_hours for jobs and bytes_read for osdf."),
   interval: z
     .enum(["day", "week", "month"])
     .describe("Date histogram interval."),
@@ -33,6 +34,7 @@ export const timeSeriesUsageInputShape = {
 };
 
 export const timeSeriesUsageOutputShape = {
+  dataset: z.string(),
   index: z.string(),
   date_field: z.string(),
   interval: z.string(),
@@ -68,15 +70,17 @@ export const timeSeriesUsage = async (
   args: z.infer<typeof timeSeriesUsageSchema>,
   context: ToolContext
 ) => {
-  const index = assertAllowedIndex(context.config, args.index);
-  const dateFieldId = assertSupportedDateField(args.date_field);
+  const dataset = resolveDataset(context.config, args.dataset);
+  const index = assertAllowedIndex(context.config, args.index, dataset);
+  const dateFieldId = assertSupportedDateField(args.date_field, dataset);
   const range = validateDateRange(args.start, args.end, context.config);
-  const filters = normalizeFilters(args.filters ?? {}, context.config);
-  const metricId = assertSupportedMetricIds([args.metric ?? "core_hours"])[0];
+  const filters = normalizeFilters(args.filters ?? {}, context.config, dataset);
+  const metricId = assertSupportedMetricIds([args.metric ?? dataset.defaultMetric], dataset)[0];
   validateTimeSeriesInterval(range.start, range.end, args.interval, context.config);
   const timeZone = assertTimeZone(args.time_zone ?? "UTC");
 
   const response = await context.client.search(index, buildTimeSeriesQuery({
+    dataset,
     start: range.start,
     end: range.end,
     filters,
@@ -87,7 +91,7 @@ export const timeSeriesUsage = async (
     dateFieldId
   }));
 
-  const metric = resolveMetric(metricId);
+  const metric = dataset.resolveMetric(metricId);
   if (!metric) {
     throw new Error(`Unsupported metric "${metricId}".`);
   }
@@ -105,6 +109,7 @@ export const timeSeriesUsage = async (
   }));
 
   return {
+    dataset: dataset.id,
     index,
     date_field: dateFieldId,
     interval: args.interval,

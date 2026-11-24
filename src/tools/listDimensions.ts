@@ -1,9 +1,10 @@
 import * as z from "zod/v4";
 
-import { DIMENSIONS, METRICS, SUPPORTED_DATE_FIELDS } from "../schema/registry.js";
-import { ToolContext } from "./shared.js";
+import { availableDatasets, datasetIndices, resolveDataset } from "../schema/datasets.js";
+import { datasetSchema, ToolContext } from "./shared.js";
 
 export const listDimensionsInputShape = {
+  dataset: datasetSchema,
   include_examples: z
     .boolean()
     .optional()
@@ -11,6 +12,14 @@ export const listDimensionsInputShape = {
 };
 
 export const listDimensionsOutputShape = {
+  dataset: z.string(),
+  available_datasets: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      description: z.string()
+    })
+  ),
   default_index: z.string(),
   allowed_indices: z.array(z.string()),
   default_date_field: z.string(),
@@ -58,26 +67,22 @@ export const listDimensions = async (
   context: ToolContext
 ) => {
   const includeExamples = args.include_examples ?? true;
+  const dataset = resolveDataset(context.config, args.dataset);
+  const { defaultIndex, allowedIndices } = datasetIndices(context.config, dataset);
+  const { definition } = dataset;
 
   return {
-    default_index: context.config.defaultIndex,
-    allowed_indices: context.config.allowedIndices,
-    default_date_field: "end_time",
-    date_fields: [
-      {
-        id: "end_time",
-        field: SUPPORTED_DATE_FIELDS.end_time,
-        label: "End Time",
-        description: "Default job-end time field used by GRACC documentation examples."
-      },
-      {
-        id: "timestamp",
-        field: SUPPORTED_DATE_FIELDS.timestamp,
-        label: "Document Timestamp",
-        description: "Observed ingest timestamp field from the public mappings."
-      }
-    ],
-    dimensions: DIMENSIONS.map((dimension) => ({
+    dataset: dataset.id,
+    available_datasets: availableDatasets(context.config).map((available) => ({
+      id: available.id,
+      label: available.definition.label,
+      description: available.definition.description
+    })),
+    default_index: defaultIndex,
+    allowed_indices: allowedIndices,
+    default_date_field: dataset.defaultDateField,
+    date_fields: definition.dateFields,
+    dimensions: definition.dimensions.map((dimension) => ({
       id: dimension.id,
       field: dimension.field,
       label: dimension.label,
@@ -90,7 +95,7 @@ export const listDimensions = async (
       example_values: includeExamples ? dimension.exampleValues : undefined,
       notes: dimension.notes
     })),
-    metrics: METRICS.map((metric) => ({
+    metrics: definition.metrics.map((metric) => ({
       id: metric.id,
       field: metric.field,
       label: metric.label,

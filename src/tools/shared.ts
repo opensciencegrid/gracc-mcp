@@ -1,7 +1,7 @@
 import * as z from "zod/v4";
 
 import { OpenSearchClient } from "../client/opensearch.js";
-import { resolveMetric } from "../schema/registry.js";
+import { Dataset, DATASET_IDS, JOBS } from "../schema/datasets.js";
 import { ServerConfig } from "../types.js";
 
 export interface ToolContext {
@@ -13,19 +13,21 @@ export const filterValueSchema = z.union([z.string(), z.array(z.string()).min(1)
 
 export const filtersSchema = z.record(z.string(), filterValueSchema).optional();
 
-export const defaultSummaryMetricIds = [
-  "job_count",
-  "core_hours",
-  "wall_duration_seconds",
-  "cpu_duration_seconds",
-  "processor_count_sum"
-];
+export const datasetSchema = z
+  .enum(DATASET_IDS)
+  .optional()
+  .describe(
+    'Which data to query: "jobs" (default) for GRACC job accounting, or "osdf" for OSDF data transfers (bytes read and written, transfer counts). Call list_dimensions with the same dataset to see its fields.'
+  );
+
+export const defaultSummaryMetricIds = JOBS.defaultSummaryMetrics;
 
 export const toMetricOutput = (
   metricId: string,
-  rawValue: unknown
+  rawValue: unknown,
+  dataset: Dataset = JOBS
 ): { id: string; label: string; unit: string; value: number } => {
-  const metric = resolveMetric(metricId);
+  const metric = dataset.resolveMetric(metricId);
   if (!metric) {
     throw new Error(`Unsupported metric "${metricId}".`);
   }

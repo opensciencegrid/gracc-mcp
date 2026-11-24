@@ -22,6 +22,16 @@ Use these after registering the server in an MCP-compatible client.
 - `Using time_series_usage, return a daily core_hours series for vo_name=cms from 2026-04-01 to 2026-04-15.`
 - `Using time_series_usage, return a weekly job_count series for resource_type=Payload in March 2026.`
 
+## OSDF Data Transfers
+
+These use the `osdf` dataset.
+
+- `Use list_dimensions with dataset osdf and tell me what I can group OSDF transfers by.`
+- `Using top_n_entities with dataset osdf, rank the top 10 namespace values by bytes_read for October 2026.`
+- `Using query_usage_summary with dataset osdf, show bytes_read, bytes_written and transfer_count for namespace=/igwn in the first week of November 2026.`
+- `Using time_series_usage with dataset osdf, return a daily bytes_read series for site=NEBRASKA_NRP_OSDF_CACHE from 2026-11-01 to 2026-11-15.`
+- `Using top_n_entities with dataset osdf, show which user_domain values read the most data from the /ospool namespace last month.`
+
 ## Expert Query
 
 - `Use run_safe_query to execute a constrained aggregation-only query for sum(Njobs) and sum(CoreHours) over EndTime in the first week of April 2026.`

@@ -1,12 +1,14 @@
 import { FilterSpec, OpenSearchSearchRequest } from "../types.js";
-import { resolveMetric, resolveDimension, SUPPORTED_DATE_FIELDS } from "../schema/registry.js";
+import { Dataset, JOBS } from "../schema/datasets.js";
 
 export interface SummaryQueryInput {
+  /** Defaults to the jobs dataset. */
+  dataset?: Dataset;
   start: string;
   end: string;
   filters: FilterSpec[];
   metricIds: string[];
-  dateFieldId: keyof typeof SUPPORTED_DATE_FIELDS;
+  dateFieldId: string;
 }
 
 export interface TopNQueryInput extends SummaryQueryInput {
@@ -20,6 +22,18 @@ export interface TimeSeriesQueryInput extends SummaryQueryInput {
   interval: "day" | "week" | "month";
   timeZone: string;
 }
+
+/** Aggregation that counts matched records, honoring _doc_count on pre-aggregated data. */
+export const MATCHED_RECORDS_AGG = "matched_records";
+
+const resolveDateField = (dataset: Dataset, dateFieldId: string): string => {
+  const field = dataset.dateField(dateFieldId);
+  if (!field) {
+    throw new Error(`Unsupported date_field "${dateFieldId}" for the ${dataset.id} dataset.`);
+  }
+
+  return field;
+};
 
 const buildFilterClause = (filters: FilterSpec[], start: string, end: string, dateField: string) => {
   const clauses: Record<string, unknown>[] = [
@@ -52,8 +66,8 @@ const buildFilterClause = (filters: FilterSpec[], start: string, end: string, da
   return clauses;
 };
 
-const buildMetricAggregation = (metricId: string) => {
-  const metric = resolveMetric(metricId);
+const buildMetricAggregation = (metricId: string, dataset: Dataset) => {
+  const metric = dataset.resolveMetric(metricId);
   if (!metric) {
     throw new Error(`Unsupported metric "${metricId}".`);
   }
@@ -82,11 +96,17 @@ const buildMetricAggregation = (metricId: string) => {
 };
 
 export const buildSummaryQuery = (input: SummaryQueryInput): OpenSearchSearchRequest => {
-  const dateField = SUPPORTED_DATE_FIELDS[input.dateFieldId];
+  const dataset = input.dataset ?? JOBS;
+  const dateField = resolveDateField(dataset, input.dateFieldId);
   const aggs: Record<string, unknown> = {};
 
   for (const metricId of input.metricIds) {
-    aggs[metricId] = buildMetricAggregation(metricId);
+    aggs[metricId] = buildMetricAggregation(metricId, dataset);
+  }
+
+  if (dataset.preAggregated) {
+    // hits.total counts summary documents; bucket doc counts honor _doc_count.
+    aggs[MATCHED_RECORDS_AGG] = { filter: { match_all: {} } };
   }
 
   return {
@@ -102,9 +122,10 @@ export const buildSummaryQuery = (input: SummaryQueryInput): OpenSearchSearchReq
 };
 
 export const buildTopNQuery = (input: TopNQueryInput): OpenSearchSearchRequest => {
-  const dateField = SUPPORTED_DATE_FIELDS[input.dateFieldId];
-  const dimension = resolveDimension(input.dimensionId);
-  const metric = resolveMetric(input.metricId);
+  const dataset = input.dataset ?? JOBS;
+  const dateField = resolveDateField(dataset, input.dateFieldId);
+  const dimension = dataset.resolveDimension(input.dimensionId);
+  const metric = dataset.resolveMetric(input.metricId);
 
   if (!dimension) {
     throw new Error(`Unsupported dimension "${input.dimensionId}".`);
@@ -132,7 +153,7 @@ export const buildTopNQuery = (input: TopNQueryInput): OpenSearchSearchRequest =
           }
         },
         aggs: {
-          metric_value: buildMetricAggregation(metric.id)
+          metric_value: buildMetricAggregation(metric.id, dataset)
         }
       }
     }
@@ -140,8 +161,9 @@ export const buildTopNQuery = (input: TopNQueryInput): OpenSearchSearchRequest =
 };
 
 export const buildTimeSeriesQuery = (input: TimeSeriesQueryInput): OpenSearchSearchRequest => {
-  const dateField = SUPPORTED_DATE_FIELDS[input.dateFieldId];
-  const metric = resolveMetric(input.metricId);
+  const dataset = input.dataset ?? JOBS;
+  const dateField = resolveDateField(dataset, input.dateFieldId);
+  const metric = dataset.resolveMetric(input.metricId);
 
   if (!metric) {
     throw new Error(`Unsupported metric "${input.metricId}".`);
@@ -168,7 +190,7 @@ export const buildTimeSeriesQuery = (input: TimeSeriesQueryInput): OpenSearchSea
           }
         },
         aggs: {
-          metric_value: buildMetricAggregation(metric.id)
+          metric_value: buildMetricAggregation(metric.id, dataset)
         }
       }
     }

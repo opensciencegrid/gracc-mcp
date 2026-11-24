@@ -15,7 +15,9 @@ const TRACKED_KEYS = [
   "GRACC_MAX_QUEUED_UPSTREAM",
   "GRACC_MAX_UPSTREAM_BYTES",
   "GRACC_CACHE_TTL_SECONDS",
-  "GRACC_CACHE_MAX_BYTES"
+  "GRACC_CACHE_MAX_BYTES",
+  "GRACC_ENABLE_OSDF",
+  "GRACC_OSDF_INDEX"
 ] as const;
 
 const originalEnv = Object.fromEntries(TRACKED_KEYS.map((key) => [key, process.env[key]]));
@@ -63,6 +65,14 @@ describe("config loading", () => {
       cacheTtlSeconds: 300,
       cacheMaxBytes: 33_554_432
     });
+    expect(config.osdf).toEqual({ enabled: true, index: "osdf-summary-*" });
+  });
+
+  it("parses OSDF overrides", () => {
+    process.env.GRACC_ENABLE_OSDF = "false";
+    process.env.GRACC_OSDF_INDEX = "osdf-summary-2026";
+
+    expect(loadConfig().osdf).toEqual({ enabled: false, index: "osdf-summary-2026" });
   });
 
   it("parses public-deployment overrides", () => {

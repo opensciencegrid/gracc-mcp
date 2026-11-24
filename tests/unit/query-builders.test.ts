@@ -1,8 +1,42 @@
 import { describe, expect, it } from "vitest";
 
 import { buildSummaryQuery, buildTimeSeriesQuery, buildTopNQuery } from "../../src/query/builders.js";
+import { OSDF } from "../../src/schema/datasets.js";
 
 describe("query builders", () => {
+  it("builds an OSDF summary query on @timestamp that counts source records", () => {
+    const query = buildSummaryQuery({
+      dataset: OSDF,
+      start: "2026-10-01T00:00:00.000Z",
+      end: "2026-10-08T00:00:00.000Z",
+      dateFieldId: "timestamp",
+      filters: [],
+      metricIds: ["bytes_read", "transfer_count"]
+    });
+
+    expect(query).toEqual({
+      size: 0,
+      track_total_hits: true,
+      query: {
+        bool: {
+          filter: [
+            {
+              range: {
+                "@timestamp": { gte: "2026-10-01T00:00:00.000Z", lt: "2026-10-08T00:00:00.000Z" }
+              }
+            }
+          ]
+        }
+      },
+      aggs: {
+        bytes_read: { sum: { field: "read_sum" } },
+        transfer_count: { sum: { field: "doc_count" } },
+        // Bucket doc counts honor _doc_count on pre-aggregated documents; hits.total does not.
+        matched_records: { filter: { match_all: {} } }
+      }
+    });
+  });
+
   it("builds a summary query with exact-match filters", () => {
     const query = buildSummaryQuery({
       start: "2026-04-01",

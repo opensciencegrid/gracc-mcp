@@ -102,10 +102,17 @@ export interface RateLimitConfig {
   max: number;
 }
 
+export interface OsdfConfig {
+  enabled: boolean;
+  /** Index or pattern holding the OSDF daily transfer summaries. */
+  index: string;
+}
+
 export interface ServerConfig {
   baseUrl: string;
   defaultIndex: string;
   allowedIndices: string[];
+  osdf: OsdfConfig;
   httpHost: string;
   httpPort: number;
   enableSafeQuery: boolean;

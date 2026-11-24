@@ -1,5 +1,5 @@
 import { OpenSearchSearchRequest, ServerConfig } from "../types.js";
-import { DIMENSIONS, METRICS, resolveDimension, resolveMetric } from "../schema/registry.js";
+import { Dataset, JOBS } from "../schema/datasets.js";
 import { isPlainObject } from "../utils/object.js";
 import { estimateBucketCount, parseIsoInstant } from "../utils/time.js";
 import { assertTimeZone } from "./common.js";
@@ -22,6 +22,7 @@ interface BoundedRange {
 
 interface AggContext {
   config: ServerConfig;
+  dataset: Dataset;
   ranges: Map<string, BoundedRange>;
   count: number;
   buckets: number;
@@ -47,32 +48,38 @@ const MAX_SORT_CLAUSES = 5;
 const MAX_KEYWORD_LENGTH = 1024;
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
-const NO_RANGE_MESSAGE =
-  "run_safe_query requires a date range on EndTime or @timestamp with both a lower (gte/gt) and an upper (lt/lte) bound, as the top-level query or inside bool.filter.";
+const dateFieldNames = (dataset: Dataset): string =>
+  dataset.definition.dateFields.map((dateField) => dateField.field).join(" or ");
 
-const DEFAULT_SOURCE_FIELDS = [
-  ...new Set([
-    ...DIMENSIONS.map((dimension) => dimension.field),
-    ...METRICS.flatMap((metric) => (metric.field ? [metric.field] : []))
-  ])
-];
+const noRangeMessage = (dataset: Dataset): string =>
+  `run_safe_query requires a date range on ${dateFieldNames(dataset)} with both a lower (gte/gt) and an upper (lt/lte) bound, as the top-level query or inside bool.filter.`;
 
-const resolveField = (raw: unknown, context: string): ResolvedField => {
+const exampleFields = (dataset: Dataset, kind: "keyword" | "metric"): string => {
+  const fields =
+    kind === "metric"
+      ? dataset.definition.metrics.flatMap((metric) => (metric.field ? [metric.field] : []))
+      : dataset.definition.dimensions
+          .filter((dimension) => dimension.valueType === "keyword")
+          .map((dimension) => dimension.field);
+  return fields.slice(0, 2).join(" or ");
+};
+
+const resolveField = (raw: unknown, context: string, dataset: Dataset): ResolvedField => {
   if (typeof raw !== "string") {
     throw new Error(`${context} must be a field name string.`);
   }
 
-  const dimension = resolveDimension(raw);
+  const dimension = dataset.resolveDimension(raw);
   if (dimension) {
     return { name: dimension.field, kind: dimension.valueType === "date" ? "date" : "keyword" };
   }
 
-  const metric = resolveMetric(raw);
+  const metric = dataset.resolveMetric(raw);
   if (metric?.field) {
     return { name: metric.field, kind: "metric" };
   }
 
-  throw new Error(`Field "${raw}" is not allowlisted for run_safe_query.`);
+  throw new Error(`Field "${raw}" is not allowlisted for run_safe_query on the ${dataset.id} dataset.`);
 };
 
 const assertOnlyKeys = (value: Record<string, unknown>, allowed: string[], context: string) => {
@@ -133,6 +140,7 @@ const scalarFor = (field: ResolvedField, value: unknown, context: string): strin
 
 interface QueryContext {
   config: ServerConfig;
+  dataset: Dataset;
   clauses: number;
 }
 
@@ -151,12 +159,12 @@ const buildQuery = (query: unknown, boolDepth: number, ctx: QueryContext): Claus
       return { bool: buildBool(body, boolDepth + 1, ctx) };
     case "term": {
       const [rawField, value] = singleEntry(body, `"term"`);
-      const field = resolveField(rawField, `"term" field`);
+      const field = resolveField(rawField, `"term" field`, ctx.dataset);
       return { term: { [field.name]: scalarFor(field, value, `"term" value for ${field.name}`) } };
     }
     case "terms": {
       const [rawField, values] = singleEntry(body, `"terms"`);
-      const field = resolveField(rawField, `"terms" field`);
+      const field = resolveField(rawField, `"terms" field`, ctx.dataset);
       if (!Array.isArray(values) || values.length === 0) {
         throw new Error(`"terms" values for ${field.name} must be a non-empty array.`);
       }
@@ -173,7 +181,7 @@ const buildQuery = (query: unknown, boolDepth: number, ctx: QueryContext): Claus
     }
     case "range": {
       const [rawField, bounds] = singleEntry(body, `"range"`);
-      const field = resolveField(rawField, `"range" field`);
+      const field = resolveField(rawField, `"range" field`, ctx.dataset);
       if (!isPlainObject(bounds) || Object.keys(bounds).length === 0) {
         throw new Error(`"range" on ${field.name} must be an object of gt/gte/lt/lte bounds.`);
       }
@@ -226,7 +234,11 @@ const buildBool = (body: unknown, depth: number, ctx: QueryContext): Clause => {
 };
 
 /** Bounded date ranges that constrain the whole query, keyed by field. */
-const collectBoundedDateRanges = (query: Clause, config: ServerConfig): Map<string, BoundedRange> => {
+const collectBoundedDateRanges = (
+  query: Clause,
+  config: ServerConfig,
+  dataset: Dataset
+): Map<string, BoundedRange> => {
   const candidates: Clause[] =
     "range" in query
       ? [query]
@@ -242,7 +254,7 @@ const collectBoundedDateRanges = (query: Clause, config: ServerConfig): Map<stri
     }
 
     const [field, bounds] = Object.entries(clause.range as Record<string, Record<string, unknown>>)[0];
-    if (field !== "EndTime" && field !== "@timestamp") {
+    if (!dataset.isDateField(field)) {
       continue;
     }
 
@@ -272,7 +284,7 @@ const collectBoundedDateRanges = (query: Clause, config: ServerConfig): Map<stri
   }
 
   if (ranges.size === 0) {
-    throw new Error(NO_RANGE_MESSAGE);
+    throw new Error(noRangeMessage(dataset));
   }
 
   return ranges;
@@ -339,10 +351,10 @@ const buildAgg = (
     case "sum":
     case "value_count": {
       assertOnlyKeys(body, ["field"], `${operator} aggregation "${name}"`);
-      const field = resolveField(body.field, `${operator} field in "${name}"`);
+      const field = resolveField(body.field, `${operator} field in "${name}"`, ctx.dataset);
       if (operator === "sum" && field.kind !== "metric") {
         throw new Error(
-          `sum aggregation "${name}" requires a metric field such as CoreHours or Njobs; got ${field.name}.`
+          `sum aggregation "${name}" requires a metric field such as ${exampleFields(ctx.dataset, "metric")}; got ${field.name}.`
         );
       }
       if (agg.aggs !== undefined) {
@@ -353,10 +365,10 @@ const buildAgg = (
 
     case "terms": {
       assertOnlyKeys(body, ["field", "size", "order"], `terms aggregation "${name}"`);
-      const field = resolveField(body.field, `terms field in "${name}"`);
+      const field = resolveField(body.field, `terms field in "${name}"`, ctx.dataset);
       if (field.kind !== "keyword") {
         throw new Error(
-          `terms aggregation "${name}" requires a grouping dimension such as VOName or ProjectName; got ${field.name}.`
+          `terms aggregation "${name}" requires a grouping dimension such as ${exampleFields(ctx.dataset, "keyword")}; got ${field.name}.`
         );
       }
       const size = integerInRange(body.size ?? 10, 1, ctx.config.safety.maxTopN, `"terms.size" in "${name}"`);
@@ -377,10 +389,10 @@ const buildAgg = (
 
     case "date_histogram": {
       assertOnlyKeys(body, ["field", "calendar_interval", "time_zone"], `date_histogram aggregation "${name}"`);
-      const field = resolveField(body.field, `date_histogram field in "${name}"`);
+      const field = resolveField(body.field, `date_histogram field in "${name}"`, ctx.dataset);
       if (field.kind !== "date") {
         throw new Error(
-          `date_histogram aggregation "${name}" requires a date field (EndTime or @timestamp); got ${field.name}.`
+          `date_histogram aggregation "${name}" requires a date field (${dateFieldNames(ctx.dataset)}); got ${field.name}.`
         );
       }
 
@@ -460,14 +472,14 @@ const buildAggs = (aggs: unknown, depth: number, parentBuckets: number, ctx: Agg
 // Sort and _source
 // ---------------------------------------------------------------------------
 
-const buildSort = (sort: unknown): Array<Record<string, string>> => {
+const buildSort = (sort: unknown, dataset: Dataset): Array<Record<string, string>> => {
   if (!Array.isArray(sort) || sort.length > MAX_SORT_CLAUSES) {
     throw new Error(`"sort" must be an array of at most ${MAX_SORT_CLAUSES} clauses.`);
   }
 
   return sort.map((item) => {
     const [rawField, direction] = singleEntry(item, "Each sort clause");
-    const field = resolveField(rawField, "Sort field");
+    const field = resolveField(rawField, "Sort field", dataset);
     if (typeof direction !== "string" || !SORT_DIRECTIONS.has(direction)) {
       throw new Error(`Sort direction for "${rawField}" must be "asc" or "desc".`);
     }
@@ -475,9 +487,14 @@ const buildSort = (sort: unknown): Array<Record<string, string>> => {
   });
 };
 
-const buildSource = (source: unknown, size: number, config: ServerConfig): false | string[] => {
+const buildSource = (
+  source: unknown,
+  size: number,
+  config: ServerConfig,
+  dataset: Dataset
+): false | string[] => {
   if (source === undefined) {
-    return size > 0 ? [...DEFAULT_SOURCE_FIELDS] : false;
+    return size > 0 ? dataset.allowlistedFields() : false;
   }
 
   if (source === false) {
@@ -492,7 +509,7 @@ const buildSource = (source: unknown, size: number, config: ServerConfig): false
     throw new Error(`"_source" may include at most ${config.safety.maxSourceFields} fields.`);
   }
 
-  return [...new Set(source.map((field) => resolveField(field, `"_source" entry`).name))];
+  return [...new Set(source.map((field) => resolveField(field, `"_source" entry`, dataset).name))];
 };
 
 // ---------------------------------------------------------------------------
@@ -500,7 +517,11 @@ const buildSource = (source: unknown, size: number, config: ServerConfig): false
 // ---------------------------------------------------------------------------
 
 /** Validate a run_safe_query body and return a freshly built, allowlisted copy. */
-export const buildSafeQueryBody = (body: unknown, config: ServerConfig): OpenSearchSearchRequest => {
+export const buildSafeQueryBody = (
+  body: unknown,
+  config: ServerConfig,
+  dataset: Dataset = JOBS
+): OpenSearchSearchRequest => {
   if (!isPlainObject(body)) {
     throw new Error(`run_safe_query.body must be a JSON object.`);
   }
@@ -526,26 +547,30 @@ export const buildSafeQueryBody = (body: unknown, config: ServerConfig): OpenSea
   }
 
   if (body.query === undefined) {
-    throw new Error(NO_RANGE_MESSAGE);
+    throw new Error(noRangeMessage(dataset));
   }
 
-  const query = buildQuery(body.query, 0, { config, clauses: 0 });
-  const ranges = collectBoundedDateRanges(query, config);
+  const query = buildQuery(body.query, 0, { config, dataset, clauses: 0 });
+  const ranges = collectBoundedDateRanges(query, config, dataset);
   built.query = query;
 
   if (body.aggs !== undefined) {
-    built.aggs = buildAggs(body.aggs, 1, 1, { config, ranges, count: 0, buckets: 0 });
+    built.aggs = buildAggs(body.aggs, 1, 1, { config, dataset, ranges, count: 0, buckets: 0 });
   }
 
   if (body.sort !== undefined) {
-    built.sort = buildSort(body.sort);
+    built.sort = buildSort(body.sort, dataset);
   }
 
-  built._source = buildSource(body._source, size, config);
+  built._source = buildSource(body._source, size, config, dataset);
 
   return built;
 };
 
-export const validateSafeQueryBody = (body: unknown, config: ServerConfig): void => {
-  buildSafeQueryBody(body, config);
+export const validateSafeQueryBody = (
+  body: unknown,
+  config: ServerConfig,
+  dataset: Dataset = JOBS
+): void => {
+  buildSafeQueryBody(body, config, dataset);
 };

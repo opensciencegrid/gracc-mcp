@@ -79,6 +79,21 @@ describe("HTTP app", () => {
     expect(names).not.toContain("run_safe_query");
   });
 
+  it("advertises the dataset argument on the analytic tools", async () => {
+    const config = configWith({ rateLimit: { windowMs: 60_000, max: 0 } });
+    const app = createHttpApp(config, new OpenSearchClient(config, { fetchImpl: vi.fn() }));
+
+    const tools = parseRpc(await post(app, rpc(1, "tools/list"))).result.tools as Array<{
+      name: string;
+      inputSchema: { properties: Record<string, { enum?: string[] }> };
+    }>;
+
+    for (const name of ["list_dimensions", "query_usage_summary", "top_n_entities", "time_series_usage", "get_schema_notes", "run_safe_query"]) {
+      const tool = tools.find((candidate) => candidate.name === name);
+      expect(tool?.inputSchema.properties.dataset?.enum, name).toEqual(["jobs", "osdf"]);
+    }
+  });
+
   it("shares one upstream client across HTTP requests so the cache applies", async () => {
     const fetchMock = vi.fn().mockImplementation(async () => summaryResponse());
     vi.stubGlobal("fetch", fetchMock);

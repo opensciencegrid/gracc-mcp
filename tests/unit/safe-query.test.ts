@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../../src/config/env.js";
+import { OSDF } from "../../src/schema/datasets.js";
 import { buildSafeQueryBody } from "../../src/validation/safeQuery.js";
 
 const config = loadConfig();
@@ -248,6 +249,24 @@ describe("run_safe_query body builder", () => {
         aggs: { hours: { sum: { field: "CoreHours" } } }
       }
     });
+  });
+
+  it("requires the OSDF date field for the OSDF dataset", () => {
+    expect(() =>
+      buildSafeQueryBody({ query: { term: { namespace: "/ospool" } } }, config, OSDF)
+    ).toThrow(/requires a date range on @timestamp/);
+  });
+
+  it("limits default OSDF hit fields to the OSDF allowlist", () => {
+    const built = buildSafeQueryBody(
+      { size: 3, query: { range: { "@timestamp": { gte: "2026-10-01", lt: "2026-10-08" } } } },
+      config,
+      OSDF
+    );
+
+    expect(built._source).toEqual(expect.arrayContaining(["dirname1", "site", "read_sum"]));
+    expect(built._source).not.toContain("dirname2");
+    expect(built._source).not.toContain("VOName");
   });
 
   it("rejects sub-aggregations under a metric aggregation", () => {

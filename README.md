@@ -9,10 +9,15 @@ This server gives MCP-compatible AI clients safe access to public GRACC accounti
 
 - `https://gracc.opensciencegrid.org/q`
 
+It serves two datasets:
+
+- `jobs` (the default): OSG job accounting from `gracc.osg.summary`: core hours, job counts, CPU and wall time, GPU hours
+- `osdf`: Open Science Data Federation transfers from the daily `osdf-summary-*` indices: bytes read and written, and transfer counts
+
 The implementation is intentionally conservative:
 
 - read-only only
-- default index alias `gracc.osg.summary`
+- explicit per-dataset index allowlists
 - aggregation-first workflows
 - hard validation and safety caps
 - standards-compliant MCP tool definitions
@@ -39,8 +44,10 @@ Questions to try:
 - "Which VOs used the most core hours in October 2026?"
 - "Show weekly GPU hours for the last three months."
 - "How many jobs did LIGO run last week, and how many core hours did they use?"
+- "Which OSDF namespaces read the most data last month?"
+- "Show daily OSDF bytes read for the /ospool namespace over the last two weeks."
 
-More examples are in [examples/prompts.md](examples/prompts.md). A good first call for a new client is `list_dimensions`, which returns the valid filter, grouping and metric ids.
+More examples are in [examples/prompts.md](examples/prompts.md). A good first call for a new client is `list_dimensions`, which returns the valid filter, grouping and metric ids for a dataset.
 
 ## What GRACC Is
 
@@ -61,9 +68,11 @@ The server is designed for LLM tool use, not for raw admin access or dashboard m
 
 ## Supported Tools
 
+Every tool takes an optional `dataset` argument: `jobs` (default) or `osdf`. Omitting it behaves exactly as before the OSDF dataset was added. Dimension, metric and date field ids are specific to a dataset; `list_dimensions` returns them.
+
 ### `list_dimensions`
 
-Lists supported filter fields, grouping fields, date fields, and metrics.
+Lists supported filter fields, grouping fields, date fields, and metrics for a dataset, plus the datasets the server offers (`available_datasets`).
 
 Good first call for a client that needs to discover valid arguments before issuing analytical queries.
 
@@ -76,6 +85,7 @@ Example use cases:
 - total `core_hours` for `vo_name=ligo`
 - total `job_count` for `resource_type=Payload`
 - total `cpu_duration_seconds` for a project over a week
+- total `bytes_read` and `transfer_count` for `namespace=/ospool` (dataset `osdf`)
 
 ### `top_n_entities`
 
@@ -86,6 +96,7 @@ Example use cases:
 - top VOs by `core_hours`
 - top projects by `job_count`
 - top sites by `wall_duration_seconds`
+- top OSDF namespaces or client domains by `bytes_read` (dataset `osdf`)
 
 ### `time_series_usage`
 
@@ -109,14 +120,14 @@ The caller's JSON is never forwarded. The server validates each part and builds 
 
 Requirements:
 
-- `query` is required and must contain a `range` on `EndTime` or `@timestamp` with both a lower (`gte`/`gt`) and upper (`lt`/`lte`) bound, either as the top-level query or inside `bool.filter`. A range inside `must_not` does not count.
+- `query` is required and must contain a `range` on the dataset's date field (`EndTime` or `@timestamp` for `jobs`, `@timestamp` for `osdf`) with both a lower (`gte`/`gt`) and upper (`lt`/`lte`) bound, either as the top-level query or inside `bool.filter`. A range inside `must_not` does not count.
 - The bounded range must be at most `GRACC_MAX_RANGE_DAYS` long.
 - Date values must be strict ISO 8601 (`2026-04-01` or `2026-04-01T12:00:00Z`). Epoch numbers and date math such as `now-7d` are rejected.
 
 It only allows:
 
 - allowlisted index selection
-- allowlisted fields (ids such as `vo_name` are resolved to field names such as `VOName`)
+- the selected dataset's allowlisted fields (ids such as `vo_name` or `namespace` are resolved to field names such as `VOName` or `dirname1`)
 - `term`, `terms` (at most 25 values), `range`, and `bool` with `filter`/`must_not` (at most 3 levels deep, 32 clauses total)
 - `terms` aggregations with `field`, `size` (at most `GRACC_MAX_TOP_N`), and `order` (`_count`, `_key`, or a child metric aggregation)
 - `date_histogram` aggregations with `field` (a date field that has a bounded range in the query), `calendar_interval` (`day`, `week`, `month`), and `time_zone`
@@ -134,13 +145,18 @@ It rejects:
 
 ## Supported Indices
 
-The server queries only this index alias by default:
+Each dataset queries only its own allowlisted index:
 
-- `gracc.osg.summary`
+- `jobs`: the `gracc.osg.summary` alias (`GRACC_DEFAULT_INDEX`, `GRACC_ALLOWED_INDICES`)
+- `osdf`: the `osdf-summary-*` pattern (`GRACC_OSDF_INDEX`)
 
 Observed public mappings on `2026-04-22` showed backing summary indices such as yearly `gracc.osg.summary4-*` indices, but the server intentionally targets the documented alias rather than those backing indices directly.
 
+The `osdf-summary-*` indices are daily summaries that OpenSearch transforms build from the raw per-file-close OSDF monitoring records. The server never queries the raw records, which contain usernames, file paths and client addresses.
+
 ## Supported Fields And Metrics
+
+### `jobs` dataset
 
 Primary dimensions:
 
@@ -168,6 +184,27 @@ Primary metrics:
 - `processor_count_sum` -> sum of `Processors`
 - `gpu_hours` -> sum of `GPUHours`
 - `gpu_count_sum` -> sum of `GPUs`
+
+### `osdf` dataset
+
+Dimensions:
+
+- `namespace` -> `dirname1` (top-level namespace, such as `/ospool` or `/igwn`)
+- `site` -> `site` (cache or origin site)
+- `server_hostname` -> `server_hostname`
+- `user_domain` -> `user_domain` (client DNS domain, such as `wisc.edu`)
+- `timestamp` -> `@timestamp` (the UTC day of each summary record; the only date field)
+
+Metrics:
+
+- `bytes_read` -> sum of `read_sum`
+- `bytes_written` -> sum of `write_sum`
+- `bytes_read_vectored` -> sum of `readv_sum`
+- `transfer_count` -> sum of `doc_count` (one transfer record per file close)
+
+Deeper path fields (`dirname2`, `logical_dirname`) are not exposed because they often contain usernames, and `server` is not exposed because it is mostly `127.0.0.1`.
+
+The summary documents are pre-aggregated and carry `_doc_count`, so for `osdf` the `matched_documents` values count transfer records rather than summary documents.
 
 ## Setup
 
@@ -328,6 +365,8 @@ Public deployment settings:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `GRACC_ENABLE_SAFE_QUERY` | `true` | Register the expert `run_safe_query` tool. |
+| `GRACC_ENABLE_OSDF` | `true` | Offer the `osdf` dataset. When `false`, requests for it are rejected and `list_dimensions` does not list it. |
+| `GRACC_OSDF_INDEX` | `osdf-summary-*` | Index or pattern holding the OSDF daily summaries; the only index the `osdf` dataset may query. |
 | `GRACC_TRUST_PROXY` | `false` | Express `trust proxy` value. Set to the number of proxy hops (usually `1` behind an ingress) so rate limits use the real client IP. Avoid `true`, which lets clients spoof `X-Forwarded-For`. |
 | `GRACC_RATE_LIMIT_MAX` | `120` | HTTP requests per client IP per window. `0` disables rate limiting. |
 | `GRACC_RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window. |
@@ -346,7 +385,7 @@ This server is intentionally read-only.
 Core protections:
 
 - only `_search` is used
-- default index allowlist is explicit
+- each dataset has an explicit index allowlist, and raw OSDF records are never queried
 - no write or admin APIs are implemented
 - required date ranges for analytical tools, in strict ISO 8601 and converted to UTC before they are sent upstream, so JavaScript and OpenSearch cannot disagree about what a date means
 - hard caps on date range, bucket count, top N, and raw query size
@@ -374,6 +413,13 @@ Core protections:
 - `processor_count_sum` is a sum of `Processors` across matching summary documents, not a distinct hardware inventory count.
 - `CommonName` may be high-cardinality and is often less useful for broad analytics than VO, project, or site fields. It can also be sensitive from a privacy perspective even though the endpoint is public, so prefer higher-level dimensions where they answer the question.
 - Public field caps showed some legacy non-`gracc` indices with different field types; this server avoids them.
+
+### OSDF caveats
+
+- A transfer served by a cache that first fetched the file from an origin may also be reported by the origin, so totals across caches and origins can count the same data more than once. This has not been verified.
+- Whether `bytes_read` already includes vector-read bytes (`bytes_read_vectored`) has not been verified; report them separately.
+- `server_hostname` is often `localhost` for containerized caches; prefer `site`.
+- Transfers whose namespace could not be determined are grouped under "unknown directory".
 
 ### Open questions
 

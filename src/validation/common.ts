@@ -1,5 +1,5 @@
 import { ServerConfig, FilterSpec } from "../types.js";
-import { resolveDimension, resolveMetric, SUPPORTED_DATE_FIELDS } from "../schema/registry.js";
+import { Dataset, datasetIndices, JOBS } from "../schema/datasets.js";
 import { estimateBucketCount, parseDateRange } from "../utils/time.js";
 
 const FIXED_OFFSET = /^[+-](?:0\d|1[0-4]):[0-5]\d$/;
@@ -25,52 +25,57 @@ export const assertTimeZone = (value: string): string => {
   );
 };
 
-export const assertAllowedIndex = (config: ServerConfig, index?: string): string => {
-  const selected = index ?? config.defaultIndex;
-  if (!config.allowedIndices.includes(selected)) {
+export const assertAllowedIndex = (
+  config: ServerConfig,
+  index?: string,
+  dataset: Dataset = JOBS
+): string => {
+  const { defaultIndex, allowedIndices } = datasetIndices(config, dataset);
+  const selected = index ?? defaultIndex;
+  if (!allowedIndices.includes(selected)) {
     throw new Error(
-      `Unsupported index "${selected}". Allowed indices: ${config.allowedIndices.join(", ")}.`
+      `Unsupported index "${selected}" for the ${dataset.id} dataset. Allowed indices: ${allowedIndices.join(", ")}.`
     );
   }
 
   return selected;
 };
 
-export const assertSupportedDateField = (value?: string): keyof typeof SUPPORTED_DATE_FIELDS => {
+export const assertSupportedDateField = (value?: string, dataset: Dataset = JOBS): string => {
   if (!value) {
-    return "end_time";
+    return dataset.defaultDateField;
   }
 
-  if (!(value in SUPPORTED_DATE_FIELDS)) {
+  if (!dataset.dateField(value)) {
     throw new Error(
-      `Unsupported date_field "${value}". Allowed values: ${Object.keys(
-        SUPPORTED_DATE_FIELDS
-      ).join(", ")}.`
+      `Unsupported date_field "${value}" for the ${dataset.id} dataset. Allowed values: ${dataset
+        .dateFieldIds()
+        .join(", ")}.`
     );
   }
 
-  return value as keyof typeof SUPPORTED_DATE_FIELDS;
+  return value;
 };
 
-export const assertSupportedMetricIds = (metricIds: string[]): string[] => {
+export const assertSupportedMetricIds = (metricIds: string[], dataset: Dataset = JOBS): string[] => {
   if (metricIds.length === 0) {
     throw new Error("At least one metric must be requested.");
   }
 
   return metricIds.map((metricId) => {
-    const metric = resolveMetric(metricId);
+    const metric = dataset.resolveMetric(metricId);
     if (!metric) {
-      throw new Error(`Unsupported metric "${metricId}".`);
+      throw new Error(`Unsupported metric "${metricId}" for the ${dataset.id} dataset.`);
     }
 
     return metric.id;
   });
 };
 
-export const assertSupportedDimensionId = (dimensionId: string): string => {
-  const dimension = resolveDimension(dimensionId);
+export const assertSupportedDimensionId = (dimensionId: string, dataset: Dataset = JOBS): string => {
+  const dimension = dataset.resolveDimension(dimensionId);
   if (!dimension) {
-    throw new Error(`Unsupported dimension "${dimensionId}".`);
+    throw new Error(`Unsupported dimension "${dimensionId}" for the ${dataset.id} dataset.`);
   }
 
   if (!dimension.groupable) {
@@ -82,14 +87,15 @@ export const assertSupportedDimensionId = (dimensionId: string): string => {
 
 export const normalizeFilters = (
   filters: Record<string, string | string[]>,
-  config: ServerConfig
+  config: ServerConfig,
+  dataset: Dataset = JOBS
 ): FilterSpec[] => {
   const entries = Object.entries(filters);
 
   return entries.map(([key, rawValue]) => {
-    const dimension = resolveDimension(key);
+    const dimension = dataset.resolveDimension(key);
     if (!dimension) {
-      throw new Error(`Unsupported filter field "${key}".`);
+      throw new Error(`Unsupported filter field "${key}" for the ${dataset.id} dataset.`);
     }
 
     if (!dimension.filterable) {
