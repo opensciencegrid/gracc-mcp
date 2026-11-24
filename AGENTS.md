@@ -16,11 +16,20 @@ Non-goals:
 - no replay
 - no dashboard scraping
 
-## Allowed Endpoint
+## Allowed Endpoints
 
-- `https://gracc.opensciencegrid.org/q`
+- `https://gracc.opensciencegrid.org/q` (usage data)
+- `https://topology.opensciencegrid.org` (`/miscproject/json`, `/vosummary/json`: project and VO metadata)
+- `https://topology-institutions.osg-htc.org/api/institution_ids` (institution metadata)
 
 Do not add private GRACC infrastructure or undocumented write endpoints without explicit user approval.
+
+## Metadata Rules
+
+- Never expose people: Topology project `PIName`, VO `ContactTypes`, `OASIS` managers and `Credentials` are dropped when the feeds are parsed (`src/topology/parse.ts`) and must never reach a tool result.
+- Institution metadata (`ipeds_metadata`, `carnegie_metadata`) is passed through exactly as provided. Don't add code, filters, docs or tool text for individual institution attributes; keep it generic.
+- Missing or `null` institution metadata means unknown and must never match an attribute filter.
+- `find_values` must never search `common_name` or any other field that can identify a person.
 
 ## Read-Only Rule
 

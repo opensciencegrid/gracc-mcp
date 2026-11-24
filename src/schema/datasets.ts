@@ -30,6 +30,8 @@ export interface DatasetDefinition {
   metrics: MetricDefinition[];
   defaultSummaryMetrics: string[];
   defaultMetric: string;
+  /** Dimension ids find_values may search. Never includes people (common_name). */
+  findValuesDimensions: string[];
   /** Documents were pre-aggregated by OpenSearch transforms and carry _doc_count. */
   preAggregated: boolean;
   verifiedOn: string;
@@ -140,6 +142,16 @@ export const JOBS = new Dataset({
     "processor_count_sum"
   ],
   defaultMetric: "core_hours",
+  findValuesDimensions: [
+    "site_name",
+    "oim_site",
+    "resource_group",
+    "project_name",
+    "vo_name",
+    "reportable_vo_name",
+    "probe_name",
+    "submit_host"
+  ],
   preAggregated: false,
   verifiedOn: "2026-04-22",
   notes: KNOWN_ASSUMPTIONS,
@@ -185,6 +197,7 @@ export const OSDF = new Dataset({
   metrics: OSDF_METRICS,
   defaultSummaryMetrics: ["bytes_read", "bytes_written", "transfer_count"],
   defaultMetric: "bytes_read",
+  findValuesDimensions: ["namespace", "site", "server_hostname", "user_domain"],
   preAggregated: true,
   verifiedOn: "2026-11-24",
   notes: OSDF_NOTES,

@@ -2,6 +2,29 @@ import { ServerConfig, FilterSpec } from "../types.js";
 import { Dataset, datasetIndices, JOBS } from "../schema/datasets.js";
 import { estimateBucketCount, parseDateRange } from "../utils/time.js";
 
+const CONTAINS_TEXT = /^[A-Za-z0-9 ._\-/]{1,64}$/;
+
+export const assertContainsText = (value: string): string => {
+  if (typeof value !== "string" || !CONTAINS_TEXT.test(value)) {
+    throw new Error("contains must be 1-64 characters: letters, digits, space, and . _ - /");
+  }
+
+  return value;
+};
+
+/** Resolve a dimension for find_values; only the dataset's allowlisted dimensions qualify. */
+export const assertFindValuesDimension = (dimensionId: string, dataset: Dataset): string => {
+  const allowed = dataset.definition.findValuesDimensions;
+  const dimension = dataset.resolveDimension(dimensionId);
+  if (!dimension || !allowed.includes(dimension.id)) {
+    throw new Error(
+      `Dimension "${dimensionId}" is not available for find_values in the ${dataset.id} dataset. Allowed: ${allowed.join(", ")}.`
+    );
+  }
+
+  return dimension.id;
+};
+
 const FIXED_OFFSET = /^[+-](?:0\d|1[0-4]):[0-5]\d$/;
 const TIME_ZONE_CHARS = /^[A-Za-z0-9_+\-/]{1,64}$/;
 

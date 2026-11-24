@@ -2,11 +2,14 @@ import * as z from "zod/v4";
 
 import { OpenSearchClient } from "../client/opensearch.js";
 import { Dataset, DATASET_IDS, JOBS } from "../schema/datasets.js";
+import type { TopologyStore } from "../topology/store.js";
 import { ServerConfig } from "../types.js";
 
 export interface ToolContext {
   config: ServerConfig;
   client: OpenSearchClient;
+  /** Present when Topology lookups are enabled. */
+  topology?: TopologyStore;
 }
 
 export const filterValueSchema = z.union([z.string(), z.array(z.string()).min(1)]);

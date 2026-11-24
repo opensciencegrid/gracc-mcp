@@ -17,7 +17,14 @@ const TRACKED_KEYS = [
   "GRACC_CACHE_TTL_SECONDS",
   "GRACC_CACHE_MAX_BYTES",
   "GRACC_ENABLE_OSDF",
-  "GRACC_OSDF_INDEX"
+  "GRACC_OSDF_INDEX",
+  "GRACC_MAX_TOP_N",
+  "GRACC_MAX_FILTER_VALUES",
+  "GRACC_ENABLE_TOPOLOGY",
+  "GRACC_TOPOLOGY_URL",
+  "GRACC_INSTITUTIONS_URL",
+  "GRACC_TOPOLOGY_REFRESH_SECONDS",
+  "GRACC_TOPOLOGY_MAX_BYTES"
 ] as const;
 
 const originalEnv = Object.fromEntries(TRACKED_KEYS.map((key) => [key, process.env[key]]));
@@ -66,6 +73,37 @@ describe("config loading", () => {
       cacheMaxBytes: 33_554_432
     });
     expect(config.osdf).toEqual({ enabled: true, index: "osdf-summary-*" });
+    expect(config.safety.maxTopN).toBe(500);
+    expect(config.safety.maxFilterValues).toBe(500);
+  });
+
+  it("uses the Topology defaults", () => {
+    for (const key of TRACKED_KEYS) {
+      delete process.env[key];
+    }
+
+    expect(loadConfig().topology).toEqual({
+      enabled: true,
+      baseUrl: "https://topology.opensciencegrid.org",
+      institutionsUrl: "https://topology-institutions.osg-htc.org/api/institution_ids",
+      refreshSeconds: 3600,
+      maxBytes: 10_485_760
+    });
+  });
+
+  it("parses Topology overrides", () => {
+    process.env.GRACC_ENABLE_TOPOLOGY = "false";
+    process.env.GRACC_TOPOLOGY_REFRESH_SECONDS = "600";
+
+    const config = loadConfig();
+    expect(config.topology.enabled).toBe(false);
+    expect(config.topology.refreshSeconds).toBe(600);
+  });
+
+  it("parses GRACC_MAX_FILTER_VALUES", () => {
+    process.env.GRACC_MAX_FILTER_VALUES = "40";
+
+    expect(loadConfig().safety.maxFilterValues).toBe(40);
   });
 
   it("parses OSDF overrides", () => {

@@ -14,6 +14,8 @@ It serves two datasets:
 - `jobs` (the default): OSG job accounting from `gracc.osg.summary`: core hours, job counts, CPU and wall time, GPU hours
 - `osdf`: Open Science Data Federation transfers from the daily `osdf-summary-*` indices: bytes read and written, and transfer counts
 
+It also offers lookups of OSG Topology project and VO metadata and OSG's institution database (field of science, organization, and institution metadata), so a client can say what science and which institutions a usage number represents.
+
 The implementation is intentionally conservative:
 
 - read-only only
@@ -46,6 +48,7 @@ Questions to try:
 - "How many jobs did LIGO run last week, and how many core hours did they use?"
 - "Which OSDF namespaces read the most data last month?"
 - "Show daily OSDF bytes read for the /ospool namespace over the last two weeks."
+- "What ran at the site Nebraska last month, what fields of science were they, and which institutions did they come from?"
 
 More examples are in [examples/prompts.md](examples/prompts.md). A good first call for a new client is `list_dimensions`, which returns the valid filter, grouping and metric ids for a dataset.
 
@@ -63,6 +66,8 @@ This MCP server wraps a small, safe subset of that public query surface into mod
 - `time_series_usage`
 - `get_schema_notes`
 - `run_safe_query`
+- `find_values`
+- `search_projects`, `search_institutions`, `search_vos` (metadata lookups)
 
 The server is designed for LLM tool use, not for raw admin access or dashboard mirroring.
 
@@ -128,7 +133,7 @@ It only allows:
 
 - allowlisted index selection
 - the selected dataset's allowlisted fields (ids such as `vo_name` or `namespace` are resolved to field names such as `VOName` or `dirname1`)
-- `term`, `terms` (at most 25 values), `range`, and `bool` with `filter`/`must_not` (at most 3 levels deep, 32 clauses total)
+- `term`, `terms` (at most `GRACC_MAX_FILTER_VALUES`, 500 by default), `range`, and `bool` with `filter`/`must_not` (at most 3 levels deep, 32 clauses total)
 - `terms` aggregations with `field`, `size` (at most `GRACC_MAX_TOP_N`), and `order` (`_count`, `_key`, or a child metric aggregation)
 - `date_histogram` aggregations with `field` (a date field that has a bounded range in the query), `calendar_interval` (`day`, `week`, `month`), and `time_zone`
 - `sum` (metric fields only) and `value_count` aggregations with `field`
@@ -142,6 +147,36 @@ It rejects:
 - `query_string` and any other unsupported query operator
 - aggregation options such as `extended_bounds`, `min_doc_count`, `shard_size`, `include`, `exclude`, and `missing`
 - result payloads above `GRACC_MAX_RESULT_BYTES`
+
+### `find_values`
+
+Finds values of a dimension that contain some text, case-insensitively, with their usage over a date range. Use it to turn a partial name into exact values for other tools' filters: `oim_site` containing "Nebraska" returns `Nebraska-CMS` and `Nebraska-Omaha`.
+
+- Searchable dimensions, `jobs`: `site_name`, `oim_site`, `resource_group`, `project_name`, `vo_name`, `reportable_vo_name`, `probe_name`, `submit_host`. `osdf`: `namespace`, `site`, `server_hostname`, `user_domain`. `common_name` is not searchable, because it can identify people.
+- `contains` is 1–64 characters: letters, digits, space, and `. _ - /`. The server builds the match pattern itself and treats punctuation literally.
+
+### Metadata lookups: `search_projects`, `search_institutions`, `search_vos`
+
+These answer "what science" and "which institutions" for usage numbers. They read an in-memory copy of three public feeds that the server refreshes periodically (`GRACC_TOPOLOGY_REFRESH_SECONDS`), and every result includes `data_as_of`. Until the first load completes, they return "Topology metadata is not loaded yet"; the usage tools are unaffected.
+
+- `search_projects`: OSG Topology projects with field of science, organization, department and sponsor, plus each project's institution. Pass `names` (case-insensitive, up to 500) to annotate a usage result in one call; names that aren't projects come back in `not_found`.
+- `search_institutions`: institutions from OSG's institution database, with their projects. `available_attributes` lists the metadata keys present, which `institution_attributes` can filter on.
+- `search_vos`: VOs with long name, community description, fields of science, parent VO and URL. VOs have no structured institution; `community` is free text that often names one.
+
+Institution metadata (`ipeds_metadata`, US federal IPEDS data, and `carnegie_metadata`, Carnegie classifications) is passed through exactly as OSG's institution database provides it. `null` means unknown, never "no", and unknown never matches an `institution_attributes` filter. People are never returned: no PI names, VO contacts or managers.
+
+Joining metadata to usage:
+
+- Project metadata applies to `jobs` records with `resource_type=Payload`.
+- GRACC project names can differ in case from Topology's; `search_projects` matches case-insensitively.
+- `project_name` values such as `cms` and `osg` are VO-level placeholders; use `search_vos` for them.
+
+Worked example, "What ran at Nebraska last month, and what science was it?":
+
+1. `find_values` with `dimension: "oim_site"`, `contains: "Nebraska"` returns `Nebraska-CMS` and `Nebraska-Omaha`.
+2. `top_n_entities` with `dimension: "project_name"`, `filters: { oim_site: [those sites], resource_type: "Payload" }` and `limit: 500` returns every project's core hours.
+3. `search_projects` with those `names` gives each project's field of science and institution.
+4. `search_vos` with the `not_found` names (such as `cms`) describes the VO-level usage.
 
 ## Supported Indices
 
@@ -367,6 +402,13 @@ Public deployment settings:
 | `GRACC_ENABLE_SAFE_QUERY` | `true` | Register the expert `run_safe_query` tool. |
 | `GRACC_ENABLE_OSDF` | `true` | Offer the `osdf` dataset. When `false`, requests for it are rejected and `list_dimensions` does not list it. |
 | `GRACC_OSDF_INDEX` | `osdf-summary-*` | Index or pattern holding the OSDF daily summaries; the only index the `osdf` dataset may query. |
+| `GRACC_MAX_TOP_N` | `500` | Largest `limit` for `top_n_entities`, `find_values` and the lookups, and largest `terms.size` in `run_safe_query`. |
+| `GRACC_MAX_FILTER_VALUES` | `500` | Most values one filter (or a `run_safe_query` `terms` clause) may list. |
+| `GRACC_ENABLE_TOPOLOGY` | `true` | Offer `search_projects`, `search_institutions` and `search_vos`. |
+| `GRACC_TOPOLOGY_URL` | `https://topology.opensciencegrid.org` | OSG Topology base URL; `/miscproject/json` and `/vosummary/json` are read from it. |
+| `GRACC_INSTITUTIONS_URL` | `https://topology-institutions.osg-htc.org/api/institution_ids` | OSG's institution database feed. |
+| `GRACC_TOPOLOGY_REFRESH_SECONDS` | `3600` | How often the metadata is refreshed, kept between 60 seconds and 1 day; `0` loads once at startup and never refreshes. A failed refresh keeps the last good copy and logs one line to stderr. |
+| `GRACC_TOPOLOGY_MAX_BYTES` | `10485760` | Largest metadata feed the server will read. |
 | `GRACC_TRUST_PROXY` | `false` | Express `trust proxy` value. Set to the number of proxy hops (usually `1` behind an ingress) so rate limits use the real client IP. Avoid `true`, which lets clients spoof `X-Forwarded-For`. |
 | `GRACC_RATE_LIMIT_MAX` | `120` | HTTP requests per client IP per window. `0` disables rate limiting. |
 | `GRACC_RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window. |
@@ -397,6 +439,8 @@ Core protections:
 - GRACC responses are read with a byte cap
 - request timeout; only connection failures and 429/502/503/504 responses are retried, with backoff. Query errors and timeouts are not retried, and a `Retry-After` longer than 5 seconds is not waited out
 - result payload size cap for `run_safe_query`
+- metadata lookups read an in-memory copy of public feeds, fetched with a timeout and byte cap and never per request; people's names and contacts are dropped when the feeds load
+- `find_values` builds its own match pattern from restricted input, and `run_safe_query` still rejects client-supplied `include` patterns
 
 ## Known Assumptions And Field Caveats
 
@@ -549,6 +593,7 @@ If a client has strict schema handling, prefer calling `list_dimensions` first a
 - [GRACC Direct Queries](https://osg-htc.org/gracc/user/direct/)
 - [GRACC Message Queues](https://osg-htc.org/gracc/dev-docs/message-queues/)
 - [GRACC Operations](https://osg-htc.org/gracc/ops/services/)
+- [OSG Topology](https://topology.opensciencegrid.org/)
 - [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/)
 - [Model Context Protocol](https://modelcontextprotocol.io/)
 

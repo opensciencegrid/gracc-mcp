@@ -1,5 +1,6 @@
 import { OpenSearchSearchRequest, OpenSearchSearchResponse, ServerConfig } from "../types.js";
 import { ConcurrencyLimiter } from "../utils/concurrency.js";
+import { isAbortError, readBodyWithLimit, ResponseTooLargeError } from "../utils/http.js";
 import { TtlLruCache } from "../utils/ttlCache.js";
 
 interface OpenSearchClientOptions {
@@ -23,19 +24,9 @@ class RetryableError extends Error {
   }
 }
 
-class ResponseTooLargeError extends Error {
-  public constructor(maxBytes: number) {
-    super(`GRACC response exceeded ${maxBytes} bytes. Narrow the query or request fewer fields.`);
-    this.name = "ResponseTooLargeError";
-  }
-}
-
 const sleep = async (ms: number) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
 };
-
-const isAbortError = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
 
 const parseJson = (text: string): unknown => {
   if (!text) {
@@ -77,39 +68,6 @@ const parseRetryAfterMs = (header: string | null): number | undefined => {
 
   const date = Date.parse(header);
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
-};
-
-const readBodyWithLimit = async (response: Response, maxBytes: number): Promise<string> => {
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new ResponseTooLargeError(maxBytes);
-  }
-
-  if (!response.body) {
-    return "";
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      throw new ResponseTooLargeError(maxBytes);
-    }
-
-    chunks.push(value);
-  }
-
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 export class OpenSearchClient {

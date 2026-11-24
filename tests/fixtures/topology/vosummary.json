@@ -1,0 +1,120 @@
+{
+  "CMS": {
+    "ID": "35",
+    "LongName": "Compact Muon Solenoid",
+    "Community": "CMS collaboration",
+    "AppDescription": "High energy physics analysis",
+    "FieldsOfScience": {
+      "PrimaryFields": {
+        "Field": [
+          "High Energy Physics"
+        ]
+      },
+      "SecondaryFields": {
+        "Field": [
+          "Computer Science"
+        ]
+      }
+    },
+    "ParentVO": null,
+    "PrimaryURL": "https://cms.example.org",
+    "PurposeURL": "https://cms.example.org/purpose",
+    "SupportURL": "https://cms.example.org/support",
+    "MembershipServicesURL": "https://voms.example.org/cms",
+    "CertificateOnly": false,
+    "Active": true,
+    "Disable": false,
+    "ContactTypes": {
+      "ContactType": [
+        {
+          "Type": "VO Manager",
+          "Contacts": {
+            "Contact": [
+              {
+                "Name": "Contact Person",
+                "Email": "person@example.org"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "OASIS": {
+      "UseOASIS": true,
+      "Managers": {
+        "Manager": [
+          {
+            "Name": "Oasis Person"
+          }
+        ]
+      }
+    },
+    "Credentials": {
+      "TokenIssuers": {
+        "TokenIssuer": [
+          {
+            "URL": "https://issuer.example.org"
+          }
+        ]
+      }
+    },
+    "ReportingGroups": null
+  },
+  "OSG": {
+    "ID": "30",
+    "LongName": "OSG",
+    "Community": "OSG staff and users",
+    "AppDescription": "General OSG usage; help at help@example.org",
+    "FieldsOfScience": {
+      "PrimaryFields": {
+        "Field": "Multidisciplinary"
+      },
+      "SecondaryFields": null
+    },
+    "ParentVO": null,
+    "PrimaryURL": "https://osg-htc.org",
+    "Active": true,
+    "ContactTypes": null,
+    "OASIS": null,
+    "Credentials": null
+  },
+  "ACCRE": {
+    "ID": "51",
+    "LongName": "ACCRE",
+    "Community": "Vanderbilt University",
+    "AppDescription": "Campus research computing",
+    "FieldsOfScience": {
+      "PrimaryFields": null,
+      "SecondaryFields": null
+    },
+    "ParentVO": {
+      "ID": "30",
+      "Name": "OSG"
+    },
+    "PrimaryURL": "https://accre.example.edu",
+    "Active": true,
+    "ContactTypes": null,
+    "OASIS": null,
+    "Credentials": null
+  },
+  "OldVO": {
+    "ID": "77",
+    "LongName": "Retired Astronomy VO",
+    "Community": "Retired",
+    "AppDescription": "No longer active",
+    "FieldsOfScience": {
+      "PrimaryFields": {
+        "Field": [
+          "Astronomy"
+        ]
+      },
+      "SecondaryFields": null
+    },
+    "ParentVO": null,
+    "PrimaryURL": "https://old.example.org",
+    "Active": false,
+    "ContactTypes": null,
+    "OASIS": null,
+    "Credentials": null
+  }
+}

@@ -26,7 +26,10 @@ export const KNOWN_ASSUMPTIONS = [
   "Public field mappings observed on 2026-04-22 showed backing summary indices such as gracc.osg.summary4-2024 through gracc.osg.summary4-2026. The server still targets the alias, not those backing indices directly.",
   "CoreHours is present in the public mappings, so the server uses it directly instead of deriving core hours from WallDuration and Processors.",
   "CpuDuration, CpuDuration_user, CpuDuration_system, WallDuration, Njobs, and Processors are treated as additive summary fields based on the public mappings and documentation examples.",
-  "Project and site semantics may reflect GRACC correction and OIM enrichment stages rather than raw submitted values."
+  "Project and site semantics may reflect GRACC correction and OIM enrichment stages rather than raw submitted values.",
+  "Project metadata from OSG Topology (search_projects) applies to records with resource_type Payload; filter resource_type=Payload when attributing usage to projects.",
+  "GRACC project names can differ in case from Topology's. Match them case-insensitively; search_projects with names does this.",
+  "project_name values such as cms and osg are VO-level placeholders rather than Topology projects; look them up with search_vos."
 ];
 
 export const FIELD_CAVEATS = [

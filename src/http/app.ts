@@ -6,6 +6,7 @@ import { rateLimit } from "express-rate-limit";
 
 import { OpenSearchClient } from "../client/opensearch.js";
 import { createGraccMcpServer } from "../mcp/server.js";
+import type { TopologyStore } from "../topology/store.js";
 import { ServerConfig } from "../types.js";
 
 const jsonRpcError = (res: Response, status: number, code: number, message: string) => {
@@ -16,7 +17,11 @@ const jsonRpcError = (res: Response, status: number, code: number, message: stri
   });
 };
 
-export const createHttpApp = (config: ServerConfig, client?: OpenSearchClient) => {
+export const createHttpApp = (
+  config: ServerConfig,
+  client?: OpenSearchClient,
+  topology?: TopologyStore
+) => {
   // One upstream client for the whole process so the cache, request
   // coalescing, and concurrency cap apply across all HTTP requests.
   const upstream = client ?? new OpenSearchClient(config);
@@ -47,7 +52,7 @@ export const createHttpApp = (config: ServerConfig, client?: OpenSearchClient) =
   }
 
   app.post("/mcp", async (req: Request, res: Response) => {
-    const server = createGraccMcpServer(config, upstream);
+    const server = createGraccMcpServer(config, upstream, topology);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined
     });

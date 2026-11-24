@@ -1,9 +1,32 @@
 import { describe, expect, it } from "vitest";
 
-import { buildSummaryQuery, buildTimeSeriesQuery, buildTopNQuery } from "../../src/query/builders.js";
+import { buildSummaryQuery, buildTimeSeriesQuery, buildTopNQuery, containsPattern } from "../../src/query/builders.js";
 import { OSDF } from "../../src/schema/datasets.js";
 
 describe("query builders", () => {
+  it("builds a case-insensitive contains pattern with literal punctuation", () => {
+    expect(containsPattern("Nebraska")).toBe(".*[nN][eE][bB][rR][aA][sS][kK][aA].*");
+    expect(containsPattern("a-b c.d/e_1")).toBe(".*[aA]\\-[bB]\\ [cC]\\.[dD]\\/[eE]\\_1.*");
+  });
+
+  it("adds include to a top n query when given", () => {
+    const query = buildTopNQuery({
+      start: "2026-10-01T00:00:00.000Z",
+      end: "2026-11-01T00:00:00.000Z",
+      dateFieldId: "end_time",
+      filters: [],
+      metricIds: ["core_hours"],
+      metricId: "core_hours",
+      dimensionId: "oim_site",
+      limit: 25,
+      include: ".*[nN].*"
+    });
+
+    expect(query.aggs?.top_values).toMatchObject({
+      terms: { field: "OIM_Site", size: 25, include: ".*[nN].*" }
+    });
+  });
+
   it("builds an OSDF summary query on @timestamp that counts source records", () => {
     const query = buildSummaryQuery({
       dataset: OSDF,

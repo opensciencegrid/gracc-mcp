@@ -15,7 +15,28 @@ export interface TopNQueryInput extends SummaryQueryInput {
   dimensionId: string;
   metricId: string;
   limit: number;
+  /** Optional terms include pattern, built by containsPattern. */
+  include?: string;
 }
+
+/**
+ * Build a case-insensitive "contains" pattern for a terms include. Letters
+ * become [xX] classes and every other non-digit character is escaped, so
+ * the input always matches literally.
+ */
+export const containsPattern = (text: string): string => {
+  const body = [...text]
+    .map((char) => {
+      const lower = char.toLowerCase();
+      const upper = char.toUpperCase();
+      if (lower !== upper) {
+        return `[${lower}${upper}]`;
+      }
+      return /[0-9]/.test(char) ? char : `\\${char}`;
+    })
+    .join("");
+  return `.*${body}.*`;
+};
 
 export interface TimeSeriesQueryInput extends SummaryQueryInput {
   metricId: string;
@@ -150,7 +171,8 @@ export const buildTopNQuery = (input: TopNQueryInput): OpenSearchSearchRequest =
           size: input.limit,
           order: {
             metric_value: "desc"
-          }
+          },
+          ...(input.include ? { include: input.include } : {})
         },
         aggs: {
           metric_value: buildMetricAggregation(metric.id, dataset)

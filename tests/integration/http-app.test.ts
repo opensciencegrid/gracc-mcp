@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OpenSearchClient } from "../../src/client/opensearch.js";
 import { loadConfig } from "../../src/config/env.js";
 import { createHttpApp } from "../../src/http/app.js";
+import { TopologyStore } from "../../src/topology/store.js";
 import { ServerConfig } from "../../src/types.js";
+import { fakeTopologyFetch, loadedTopologyStore } from "../helpers/topology.js";
 
 const base = loadConfig();
 
@@ -92,6 +94,64 @@ describe("HTTP app", () => {
       const tool = tools.find((candidate) => candidate.name === name);
       expect(tool?.inputSchema.properties.dataset?.enum, name).toEqual(["jobs", "osdf"]);
     }
+  });
+
+  it("lists the lookup tools only when a Topology store is provided", async () => {
+    const config = configWith({ rateLimit: { windowMs: 60_000, max: 0 } });
+    const client = new OpenSearchClient(config, { fetchImpl: vi.fn() });
+    const toolNames = async (app: ReturnType<typeof createHttpApp>) =>
+      (parseRpc(await post(app, rpc(1, "tools/list"))).result.tools as Array<{ name: string }>).map(
+        (tool) => tool.name
+      );
+
+    const withStore = await toolNames(createHttpApp(config, client, await loadedTopologyStore(config)));
+    expect(withStore).toEqual(
+      expect.arrayContaining(["search_projects", "search_institutions", "search_vos", "find_values"])
+    );
+
+    const withoutStore = await toolNames(createHttpApp(config, client));
+    expect(withoutStore).toContain("find_values");
+    expect(withoutStore).not.toContain("search_projects");
+    expect(withoutStore).not.toContain("search_institutions");
+    expect(withoutStore).not.toContain("search_vos");
+  });
+
+  it("keeps usage tools working while Topology is not loaded", async () => {
+    const config = configWith({ rateLimit: { windowMs: 60_000, max: 0 } });
+    const gracc = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            took: 1,
+            timed_out: false,
+            hits: { total: { value: 1, relation: "eq" }, hits: [] },
+            aggregations: {
+              top_values: { buckets: [{ key: "Nebraska-CMS", doc_count: 3, metric_value: { value: 9 } }] }
+            }
+          }),
+          { status: 200 }
+        )
+    );
+    const neverLoaded = new TopologyStore(config, { fetchImpl: fakeTopologyFetch() });
+    const app = createHttpApp(config, new OpenSearchClient(config, { fetchImpl: gracc }), neverLoaded);
+
+    const found = parseRpc(
+      await post(
+        app,
+        rpc(1, "tools/call", {
+          name: "find_values",
+          arguments: { dimension: "oim_site", contains: "nebraska", start: "2026-10-01", end: "2026-11-01" }
+        })
+      )
+    ).result;
+    expect(found.isError).toBeFalsy();
+    expect(found.structuredContent.values[0].value).toBe("Nebraska-CMS");
+
+    const lookup = parseRpc(
+      await post(app, rpc(2, "tools/call", { name: "search_projects", arguments: { names: ["x"] } }))
+    ).result;
+    expect(lookup.isError).toBe(true);
+    expect(lookup.structuredContent.error).toMatch(/not loaded yet/);
   });
 
   it("shares one upstream client across HTTP requests so the cache applies", async () => {

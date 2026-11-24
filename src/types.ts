@@ -108,11 +108,21 @@ export interface OsdfConfig {
   index: string;
 }
 
+export interface TopologyConfig {
+  enabled: boolean;
+  /** Base URL of OSG Topology; /miscproject/json and /vosummary/json are appended. */
+  baseUrl: string;
+  institutionsUrl: string;
+  refreshSeconds: number;
+  maxBytes: number;
+}
+
 export interface ServerConfig {
   baseUrl: string;
   defaultIndex: string;
   allowedIndices: string[];
   osdf: OsdfConfig;
+  topology: TopologyConfig;
   httpHost: string;
   httpPort: number;
   enableSafeQuery: boolean;

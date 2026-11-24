@@ -1,0 +1,76 @@
+[
+  {
+    "name": "University of California, Berkeley",
+    "id": "https://osg-htc.org/iid/test-berkeley",
+    "ror_id": "https://ror.org/test-berkeley",
+    "unitid": "110635",
+    "longitude": -122.25,
+    "latitude": 37.87,
+    "state": "CA",
+    "ipeds_metadata": {
+      "website_address": "www.berkeley.edu",
+      "historically_black_college_or_university": false,
+      "program_length": "Four or more years",
+      "control": "Public",
+      "state": "CA",
+      "institution_size": "20,000 and above"
+    },
+    "carnegie_metadata": {
+      "classification2021": "Doctoral Universities: Very High Research Activity",
+      "classification2025": "Research 1: Very High Spending and Doctorate Production"
+    }
+  },
+  {
+    "name": "Baylor College of Medicine",
+    "id": "https://osg-htc.org/iid/test-baylor",
+    "ror_id": "https://ror.org/test-baylor",
+    "unitid": "223223",
+    "longitude": -95.4,
+    "latitude": 29.71,
+    "state": "TX",
+    "ipeds_metadata": {
+      "website_address": "www.bcm.edu",
+      "historically_black_college_or_university": false,
+      "program_length": "Four or more years",
+      "control": "Private not-for-profit",
+      "state": "TX",
+      "institution_size": "1,000 - 4,999"
+    },
+    "carnegie_metadata": {
+      "classification2021": "Special Focus Four-Year: Medical Schools & Centers",
+      "classification2025": "Research Colleges and Universities"
+    }
+  },
+  {
+    "name": "Example HBCU University",
+    "id": "https://osg-htc.org/iid/test-hbcu",
+    "ror_id": "https://ror.org/test-hbcu",
+    "unitid": "999001",
+    "longitude": -84.39,
+    "latitude": 33.75,
+    "state": "GA",
+    "ipeds_metadata": {
+      "website_address": "www.example-hbcu.edu",
+      "historically_black_college_or_university": true,
+      "program_length": "Four or more years",
+      "control": "Public",
+      "state": "GA",
+      "institution_size": "5,000 - 9,999"
+    },
+    "carnegie_metadata": {
+      "classification2021": "Master's Colleges & Universities: Larger Programs",
+      "classification2025": "Research Colleges and Universities"
+    }
+  },
+  {
+    "name": "Example International Lab",
+    "id": "https://osg-htc.org/iid/test-intl",
+    "ror_id": null,
+    "unitid": null,
+    "longitude": 6.05,
+    "latitude": 46.23,
+    "state": null,
+    "ipeds_metadata": null,
+    "carnegie_metadata": null
+  }
+]

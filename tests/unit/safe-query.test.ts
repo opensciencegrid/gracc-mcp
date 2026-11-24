@@ -145,13 +145,13 @@ describe("run_safe_query body builder", () => {
   });
 
   it("rejects terms filters with too many values", () => {
-    const values = Array.from({ length: 26 }, (_, index) => `vo${index}`);
+    const values = Array.from({ length: 501 }, (_, index) => `vo${index}`);
     expect(() =>
       buildSafeQueryBody(
         { query: { bool: { filter: [weekRange, { terms: { VOName: values } }] } } },
         config
       )
-    ).toThrow(/at most 25/);
+    ).toThrow(/at most 500/);
   });
 
   it("rejects non-scalar terms values", () => {

@@ -3,19 +3,29 @@ import * as z from "zod/v4";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { OpenSearchClient } from "../client/opensearch.js";
+import type { TopologyStore } from "../topology/store.js";
 import { ServerConfig } from "../types.js";
 import { toErrorToolResult, toStructuredToolResult } from "../utils/result.js";
+import { findValues, findValuesInputShape, findValuesOutputShape, findValuesSchema } from "../tools/findValues.js";
 import { getSchemaNotes, getSchemaNotesInputShape, getSchemaNotesOutputShape, getSchemaNotesSchema } from "../tools/getSchemaNotes.js";
 import { listDimensions, listDimensionsInputShape, listDimensionsOutputShape, listDimensionsSchema } from "../tools/listDimensions.js";
 import { queryUsageSummary, queryUsageSummaryInputShape, queryUsageSummaryOutputShape, queryUsageSummarySchema } from "../tools/queryUsageSummary.js";
 import { runSafeQuery, runSafeQueryInputShape, runSafeQueryOutputShape, runSafeQuerySchema } from "../tools/runSafeQuery.js";
+import { searchInstitutions, searchInstitutionsInputShape, searchInstitutionsOutputShape, searchInstitutionsSchema } from "../tools/searchInstitutions.js";
+import { searchProjects, searchProjectsInputShape, searchProjectsOutputShape, searchProjectsSchema } from "../tools/searchProjects.js";
+import { searchVos, searchVosInputShape, searchVosOutputShape, searchVosSchema } from "../tools/searchVos.js";
 import { ToolContext } from "../tools/shared.js";
 import { timeSeriesUsage, timeSeriesUsageInputShape, timeSeriesUsageOutputShape, timeSeriesUsageSchema } from "../tools/timeSeriesUsage.js";
 import { topNEntities, topNEntitiesInputShape, topNEntitiesOutputShape, topNEntitiesSchema } from "../tools/topNEntities.js";
 
-const createToolContext = (config: ServerConfig, client?: OpenSearchClient): ToolContext => ({
+const createToolContext = (
+  config: ServerConfig,
+  client?: OpenSearchClient,
+  topology?: TopologyStore
+): ToolContext => ({
   config,
-  client: client ?? new OpenSearchClient(config)
+  client: client ?? new OpenSearchClient(config),
+  topology
 });
 
 const withErrorBoundary = <TArgs extends z.ZodTypeAny, TResult extends Record<string, unknown>>(
@@ -34,8 +44,12 @@ const withErrorBoundary = <TArgs extends z.ZodTypeAny, TResult extends Record<st
   };
 };
 
-export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchClient) => {
-  const context = createToolContext(config, client);
+export const createGraccMcpServer = (
+  config: ServerConfig,
+  client?: OpenSearchClient,
+  topology?: TopologyStore
+) => {
+  const context = createToolContext(config, client, topology);
   const server = new McpServer(
     {
       name: "gracc-mcp-server",
@@ -97,6 +111,18 @@ export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchCl
   );
 
   server.registerTool(
+    "find_values",
+    {
+      title: "Find Values",
+      description:
+        "Find values of a dimension that contain some text (case-insensitive), with their usage, so partial names like \"Nebraska\" resolve to exact values such as site names. Use the exact values in other tools' filters.",
+      inputSchema: findValuesInputShape,
+      outputSchema: findValuesOutputShape
+    },
+    withErrorBoundary(findValuesSchema, findValues, context)
+  );
+
+  server.registerTool(
     "get_schema_notes",
     {
       title: "Get Schema Notes",
@@ -119,6 +145,44 @@ export const createGraccMcpServer = (config: ServerConfig, client?: OpenSearchCl
         outputSchema: runSafeQueryOutputShape
       },
       withErrorBoundary(runSafeQuerySchema, runSafeQuery, context)
+    );
+  }
+
+  if (config.topology.enabled && topology) {
+    server.registerTool(
+      "search_projects",
+      {
+        title: "Search Projects",
+        description:
+          "Look up OSG Topology projects: field of science, organization, department, sponsor, and the institution with its IPEDS and Carnegie metadata as provided by OSG's institution database. Project metadata applies to jobs-dataset records with resource_type Payload; to annotate usage, pass the project_name values from top_n_entities as names (matched case-insensitively). Names that are not projects, such as cms or osg, are VO-level placeholders: use search_vos. null institution metadata means unknown, not no.",
+        inputSchema: searchProjectsInputShape,
+        outputSchema: searchProjectsOutputShape
+      },
+      withErrorBoundary(searchProjectsSchema, searchProjects, context)
+    );
+
+    server.registerTool(
+      "search_institutions",
+      {
+        title: "Search Institutions",
+        description:
+          "Look up institutions from OSG's institution database with their IPEDS and Carnegie metadata passed through as provided, and the Topology projects at each. available_attributes lists the metadata keys you can filter on with institution_attributes. null metadata means unknown, and unknown never matches a filter.",
+        inputSchema: searchInstitutionsInputShape,
+        outputSchema: searchInstitutionsOutputShape
+      },
+      withErrorBoundary(searchInstitutionsSchema, searchInstitutions, context)
+    );
+
+    server.registerTool(
+      "search_vos",
+      {
+        title: "Search VOs",
+        description:
+          "Look up OSG Topology virtual organizations (VOs): long name, community description, fields of science, parent VO and URL. Use for vo_name values and for project_name placeholders such as cms or osg. VOs have no structured institution; community is free text that often names one.",
+        inputSchema: searchVosInputShape,
+        outputSchema: searchVosOutputShape
+      },
+      withErrorBoundary(searchVosSchema, searchVos, context)
     );
   }
 

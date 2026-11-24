@@ -84,6 +84,16 @@ export const loadConfig = (): ServerConfig => {
       enabled: asBool(process.env.GRACC_ENABLE_OSDF, true),
       index: normalizeString(process.env.GRACC_OSDF_INDEX, "osdf-summary-*")
     },
+    topology: {
+      enabled: asBool(process.env.GRACC_ENABLE_TOPOLOGY, true),
+      baseUrl: normalizeString(process.env.GRACC_TOPOLOGY_URL, "https://topology.opensciencegrid.org"),
+      institutionsUrl: normalizeString(
+        process.env.GRACC_INSTITUTIONS_URL,
+        "https://topology-institutions.osg-htc.org/api/institution_ids"
+      ),
+      refreshSeconds: asInt(process.env.GRACC_TOPOLOGY_REFRESH_SECONDS, 3600),
+      maxBytes: asInt(process.env.GRACC_TOPOLOGY_MAX_BYTES, 10_485_760)
+    },
     httpHost: normalizeString(process.env.GRACC_HTTP_HOST, "127.0.0.1"),
     httpPort: asInt(process.env.GRACC_HTTP_PORT, 3333),
     enableSafeQuery: asBool(process.env.GRACC_ENABLE_SAFE_QUERY, true),
@@ -102,8 +112,8 @@ export const loadConfig = (): ServerConfig => {
     safety: {
       maxRangeDays: asInt(process.env.GRACC_MAX_RANGE_DAYS, 366),
       maxBuckets: asInt(process.env.GRACC_MAX_BUCKETS, 366),
-      maxTopN: asInt(process.env.GRACC_MAX_TOP_N, 25),
-      maxFilterValues: 25,
+      maxTopN: asInt(process.env.GRACC_MAX_TOP_N, 500),
+      maxFilterValues: asInt(process.env.GRACC_MAX_FILTER_VALUES, 500),
       maxSafeQuerySize: asInt(process.env.GRACC_MAX_SAFE_QUERY_SIZE, 25),
       maxSafeQueryFrom: 100,
       maxSourceFields: 20,

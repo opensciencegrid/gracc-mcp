@@ -1,9 +1,13 @@
 import { loadConfig } from "./config/env.js";
 import { createHttpApp } from "./http/app.js";
+import { TopologyStore } from "./topology/store.js";
 
 const main = async () => {
   const config = loadConfig();
-  const app = createHttpApp(config);
+  const topology = config.topology.enabled ? new TopologyStore(config) : undefined;
+  topology?.start();
+
+  const app = createHttpApp(config, undefined, topology);
 
   app.listen(config.httpPort, config.httpHost, (error?: Error) => {
     if (error) {

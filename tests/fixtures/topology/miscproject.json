@@ -1,0 +1,64 @@
+{
+  "UCBerkeley_Garratt": {
+    "ID": "101",
+    "Name": "UCBerkeley_Garratt",
+    "Description": "Particle physics simulations for detector studies.",
+    "PIName": "Test Person",
+    "Organization": "University of California, Berkeley",
+    "Department": "Physics",
+    "FieldOfScience": "Physics",
+    "FieldOfScienceID": "40.08",
+    "InstitutionID": "https://osg-htc.org/iid/test-berkeley",
+    "Sponsor": {
+      "CampusGrid": {
+        "ID": 14,
+        "Name": "OSG Connect"
+      }
+    },
+    "ResourceAllocations": null
+  },
+  "BiomedInfo": {
+    "ID": "102",
+    "Name": "BiomedInfo",
+    "Description": "Genomics pipelines.",
+    "PIName": "Another Tester",
+    "Organization": "Baylor College of Medicine",
+    "Department": "Molecular and Human Genetics",
+    "FieldOfScience": "Bioinformatics",
+    "FieldOfScienceID": "26.1103",
+    "InstitutionID": "https://osg-htc.org/iid/test-baylor",
+    "Sponsor": {
+      "VirtualOrganization": {
+        "ID": 30,
+        "Name": "OSG"
+      }
+    },
+    "ResourceAllocations": null
+  },
+  "Intl_HEP": {
+    "ID": "103",
+    "Name": "Intl_HEP",
+    "Description": "Collider analysis. Questions: physicist@example.org",
+    "PIName": "Third Tester",
+    "Organization": "Example International Lab",
+    "Department": "Experimental Physics",
+    "FieldOfScience": "High Energy Physics",
+    "FieldOfScienceID": "40.0806",
+    "InstitutionID": "https://osg-htc.org/iid/test-intl",
+    "Sponsor": null,
+    "ResourceAllocations": null
+  },
+  "Unresolved_Chem": {
+    "ID": "104",
+    "Name": "Unresolved_Chem",
+    "Description": "Molecular dynamics.",
+    "PIName": "Fourth Tester",
+    "Organization": "Unlisted College",
+    "Department": "Chemistry",
+    "FieldOfScience": "Chemistry",
+    "FieldOfScienceID": "40.05",
+    "InstitutionID": "https://osg-htc.org/iid/does-not-exist",
+    "Sponsor": null,
+    "ResourceAllocations": null
+  }
+}
