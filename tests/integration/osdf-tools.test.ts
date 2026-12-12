@@ -109,6 +109,127 @@ describe("OSDF dataset tools", () => {
     expect(result.dataset).toBe("osdf");
   });
 
+  it("query_usage_summary aggregates OSDF file sizes with sum, max and min", async () => {
+    const { fetchImpl, context } = setup({
+      file_size_sum: { value: 3e13 },
+      file_size_max: { value: 4e11 },
+      file_size_min: { value: 0 },
+      matched_records: { doc_count: 1234 }
+    });
+
+    const result = await queryUsageSummary(
+      { ...WEEK, dataset: "osdf", metrics: ["file_size_sum", "file_size_max", "file_size_min"] },
+      context
+    );
+
+    const { body } = sent(fetchImpl);
+    expect(body.aggs.file_size_sum).toEqual({ sum: { field: "filesize_sum" } });
+    expect(body.aggs.file_size_max).toEqual({ max: { field: "filesize_max" } });
+    expect(body.aggs.file_size_min).toEqual({ min: { field: "filesize_min" } });
+    expect(result.metrics.map((metric) => [metric.id, metric.unit, metric.value])).toEqual([
+      ["file_size_sum", "bytes", 3e13],
+      ["file_size_max", "bytes", 4e11],
+      ["file_size_min", "bytes", 0]
+    ]);
+  });
+
+  it("top_n_entities ranks OSDF namespaces by their largest file", async () => {
+    const { fetchImpl, context } = setup({ top_values: { buckets: [] } });
+
+    await topNEntities({ ...WEEK, dataset: "osdf", dimension: "namespace", metric: "file_size_max" }, context);
+
+    expect(sent(fetchImpl).body.aggs.top_values.aggs).toEqual({
+      metric_value: { max: { field: "filesize_max" } }
+    });
+  });
+
+  it("time_series_usage totals a max metric as the largest bucket value", async () => {
+    const { context } = setup({
+      series: {
+        buckets: [
+          { key_as_string: "2026-10-01T00:00:00.000Z", doc_count: 10, metric_value: { value: 5e9 } },
+          { key_as_string: "2026-10-02T00:00:00.000Z", doc_count: 0, metric_value: { value: null } },
+          { key_as_string: "2026-10-03T00:00:00.000Z", doc_count: 10, metric_value: { value: 7e9 } }
+        ]
+      }
+    });
+
+    const result = await timeSeriesUsage(
+      { ...WEEK, dataset: "osdf", interval: "day", metric: "file_size_max" },
+      context
+    );
+
+    expect(result.total_metric_value).toBe(7e9);
+  });
+
+  it("time_series_usage totals a min metric over buckets that have transfers", async () => {
+    const { context } = setup({
+      series: {
+        buckets: [
+          { key_as_string: "2026-10-01T00:00:00.000Z", doc_count: 10, metric_value: { value: 5e3 } },
+          { key_as_string: "2026-10-02T00:00:00.000Z", doc_count: 0, metric_value: { value: null } },
+          { key_as_string: "2026-10-03T00:00:00.000Z", doc_count: 10, metric_value: { value: 2e3 } }
+        ]
+      }
+    });
+
+    const result = await timeSeriesUsage(
+      { ...WEEK, dataset: "osdf", interval: "day", metric: "file_size_min" },
+      context
+    );
+
+    expect(result.total_metric_value).toBe(2e3);
+  });
+
+  it("time_series_usage still sums a sum metric across buckets", async () => {
+    const { context } = setup({
+      series: {
+        buckets: [
+          { key_as_string: "2026-10-01T00:00:00.000Z", doc_count: 10, metric_value: { value: 5 } },
+          { key_as_string: "2026-10-02T00:00:00.000Z", doc_count: 10, metric_value: { value: 7 } }
+        ]
+      }
+    });
+
+    const result = await timeSeriesUsage(
+      { ...WEEK, dataset: "osdf", interval: "day", metric: "file_size_sum" },
+      context
+    );
+
+    expect(result.total_metric_value).toBe(12);
+  });
+
+  it("run_safe_query accepts max and min aggregations on OSDF metric fields", async () => {
+    const { fetchImpl, context } = setup();
+
+    await runSafeQuery(
+      {
+        dataset: "osdf",
+        body: {
+          query: { range: { "@timestamp": { gte: "2026-10-01", lt: "2026-10-08" } } },
+          aggs: {
+            top: {
+              terms: { field: "site", size: 5, order: { biggest: "desc" } },
+              aggs: {
+                biggest: { max: { field: "file_size_max" } },
+                smallest: { min: { field: "filesize_min" } }
+              }
+            }
+          }
+        }
+      },
+      context
+    );
+
+    expect(sent(fetchImpl).body.aggs.top).toEqual({
+      terms: { field: "site", size: 5, order: { biggest: "desc" } },
+      aggs: {
+        biggest: { max: { field: "filesize_max" } },
+        smallest: { min: { field: "filesize_min" } }
+      }
+    });
+  });
+
   it("rejects job dimensions in the OSDF dataset before querying", async () => {
     const { fetchImpl, context } = setup();
 

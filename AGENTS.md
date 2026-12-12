@@ -97,7 +97,9 @@ Primary metrics:
 
 Dimensions: `dirname1` (exposed as `namespace`), `site`, `server_hostname`, `user_domain`, `@timestamp`.
 
-Metrics: `read_sum`, `write_sum`, `readv_sum`, `doc_count`.
+Metrics: `read_sum`, `write_sum`, `readv_sum`, `doc_count`, `filesize_sum` (sum), `filesize_max` (max), `filesize_min` (min).
+
+Do not expose `filesize_avg`: per-record averages cannot be combined across summary records. Use `filesize_sum` / `doc_count` instead (`filesize_count` equals `doc_count`).
 
 Do not expose `dirname2`, `logical_dirname` or any other path below the top-level namespace: they often contain usernames.
 

@@ -221,6 +221,24 @@ describe("run_safe_query body builder", () => {
     ).toThrow(/metric field/);
   });
 
+  it("rejects max on a non-metric field", () => {
+    expect(() =>
+      buildSafeQueryBody(withRange({ aggs: { x: { max: { field: "VOName" } } } }), config)
+    ).toThrow(/metric field/);
+  });
+
+  it("rejects min on a non-metric field", () => {
+    expect(() =>
+      buildSafeQueryBody(withRange({ aggs: { x: { min: { field: "EndTime" } } } }), config)
+    ).toThrow(/metric field/);
+  });
+
+  it("rejects extra keys in a max aggregation", () => {
+    expect(() =>
+      buildSafeQueryBody(withRange({ aggs: { x: { max: { field: "CoreHours", missing: 0 } } } }), config)
+    ).toThrow(/missing/);
+  });
+
   it("rejects terms ordering by an unknown sub-aggregation", () => {
     expect(() =>
       buildSafeQueryBody(

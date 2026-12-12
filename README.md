@@ -105,7 +105,7 @@ Example use cases:
 
 ### `time_series_usage`
 
-Returns a date histogram over a required time range and metric.
+Returns a date histogram over a required time range and metric. `total_metric_value` sums the buckets, except for max and min metrics (such as `file_size_max`), where it is the largest or smallest value of the buckets that have data.
 
 Supported intervals:
 
@@ -136,7 +136,7 @@ It only allows:
 - `term`, `terms` (at most `GRACC_MAX_FILTER_VALUES`, 500 by default), `range`, and `bool` with `filter`/`must_not` (at most 3 levels deep, 32 clauses total)
 - `terms` aggregations with `field`, `size` (at most `GRACC_MAX_TOP_N`), and `order` (`_count`, `_key`, or a child metric aggregation)
 - `date_histogram` aggregations with `field` (a date field that has a bounded range in the query), `calendar_interval` (`day`, `week`, `month`), and `time_zone`
-- `sum` (metric fields only) and `value_count` aggregations with `field`
+- `sum`, `min`, `max` (metric fields only) and `value_count` aggregations with `field`
 - at most 10 aggregations, nested at most 2 deep, with an estimated total of at most 10,000 buckets
 - `size` defaults to `0`; when hits are requested, `_source` is limited to allowlisted fields
 
@@ -236,6 +236,11 @@ Metrics:
 - `bytes_written` -> sum of `write_sum`
 - `bytes_read_vectored` -> sum of `readv_sum`
 - `transfer_count` -> sum of `doc_count` (one transfer record per file close)
+- `file_size_sum` -> sum of `filesize_sum` (a file counts once per transfer that opened it; divide by `transfer_count` for the average file size per transfer)
+- `file_size_max` -> max of `filesize_max`
+- `file_size_min` -> min of `filesize_min`
+
+The per-record `filesize_avg` is not exposed: averages of averages cannot be combined across summary records.
 
 Deeper path fields (`dirname2`, `logical_dirname`) are not exposed because they often contain usernames, and `server` is not exposed because it is mostly `127.0.0.1`.
 
@@ -464,6 +469,8 @@ Core protections:
 - Whether `bytes_read` already includes vector-read bytes (`bytes_read_vectored`) has not been verified; report them separately.
 - `server_hostname` is often `localhost` for containerized caches; prefer `site`.
 - Transfers whose namespace could not be determined are grouped under "unknown directory".
+- `file_size_sum` is not a data volume: a file counts once per transfer that opened it, and with HTTPS each range request is a transfer. In 2026 it summed to about 600 times `bytes_read`, and at origins serving partial reads of large files (`NCAR_OSDF_ORIGIN`, December 2026) to over 10,000 times. Use `bytes_read` for volume.
+- Some servers reported impossible file sizes (negative, or above 100 TB). Every year before 2026 has tens to hundreds of millions of transfers in summary records with such values, so file size metrics are unreliable for those years. In 2026 they are rare (`T2_US_Purdue_EOS` in January, `ITB-GLOBUS-ORIGIN` in February).
 
 ### Open questions
 

@@ -30,6 +30,16 @@ describe("dataset registry", () => {
     expect(OSDF.resolveMetric("transfer_count")?.field).toBe("doc_count");
   });
 
+  it("maps OSDF file size metrics to the summary filesize fields with matching aggregations", () => {
+    expect(OSDF.resolveMetric("file_size_sum")).toMatchObject({ field: "filesize_sum", aggregation: "sum" });
+    expect(OSDF.resolveMetric("file_size_max")).toMatchObject({ field: "filesize_max", aggregation: "max" });
+    expect(OSDF.resolveMetric("file_size_min")).toMatchObject({ field: "filesize_min", aggregation: "min" });
+  });
+
+  it("does not expose the per-record OSDF file size average, which cannot be combined", () => {
+    expect(OSDF.resolveMetric("filesize_avg")).toBeUndefined();
+  });
+
   it("gives OSDF a single @timestamp date field", () => {
     expect(OSDF.defaultDateField).toBe("timestamp");
     expect(OSDF.dateField("timestamp")).toBe("@timestamp");

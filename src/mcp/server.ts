@@ -140,7 +140,7 @@ export const createGraccMcpServer = (
       {
         title: "Run Safe Query",
         description:
-          "Expert-only constrained raw _search access. Requires a bounded ISO 8601 date range on EndTime or @timestamp. Only allowlisted fields, term/terms/range/bool clauses, and terms/date_histogram/sum/value_count aggregations are accepted; the request is rebuilt from those parts, so scripts and any other keys are rejected.",
+          "Expert-only constrained raw _search access. Requires a bounded ISO 8601 date range on EndTime or @timestamp. Only allowlisted fields, term/terms/range/bool clauses, and terms/date_histogram/sum/value_count/min/max aggregations are accepted; the request is rebuilt from those parts, so scripts and any other keys are rejected.",
         inputSchema: runSafeQueryInputShape,
         outputSchema: runSafeQueryOutputShape
       },
