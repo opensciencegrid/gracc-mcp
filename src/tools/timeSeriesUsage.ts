@@ -2,6 +2,7 @@ import * as z from "zod/v4";
 
 import { buildTimeSeriesQuery } from "../query/builders.js";
 import { resolveDataset } from "../schema/datasets.js";
+import { MetricDefinition } from "../types.js";
 import {
   assertAllowedIndex,
   assertSupportedDateField,
@@ -61,7 +62,9 @@ export const timeSeriesUsageOutputShape = {
       metric_value: z.number()
     })
   ),
-  total_metric_value: z.number()
+  total_metric_value: z
+    .number()
+    .describe("Sum of the bucket values; for max and min metrics, the largest or smallest value of the buckets that have data.")
 };
 
 export const timeSeriesUsageSchema = z.object(timeSeriesUsageInputShape);
@@ -124,6 +127,22 @@ export const timeSeriesUsage = async (
     end: range.end,
     filters,
     buckets: normalizedBuckets,
-    total_metric_value: normalizedBuckets.reduce((sum, bucket) => sum + bucket.metric_value, 0)
+    total_metric_value: totalMetricValue(metric.aggregation, normalizedBuckets)
   };
+};
+
+/** Combine bucket values the way the metric aggregates: max and min skip empty buckets. */
+const totalMetricValue = (
+  aggregation: MetricDefinition["aggregation"],
+  buckets: Array<{ matched_documents: number; metric_value: number }>
+): number => {
+  if (aggregation === "max" || aggregation === "min") {
+    const values = buckets.filter((bucket) => bucket.matched_documents > 0).map((bucket) => bucket.metric_value);
+    if (values.length === 0) {
+      return 0;
+    }
+    return aggregation === "max" ? Math.max(...values) : Math.min(...values);
+  }
+
+  return buckets.reduce((sum, bucket) => sum + bucket.metric_value, 0);
 };

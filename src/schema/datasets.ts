@@ -183,7 +183,7 @@ export const JOBS = new Dataset({
 export const OSDF = new Dataset({
   id: "osdf",
   label: "OSDF data transfers",
-  description: "Open Science Data Federation transfers: bytes read and written, and transfer counts, by namespace, site, server, and client domain.",
+  description: "Open Science Data Federation transfers: bytes read and written, transfer counts, and file sizes, by namespace, site, server, and client domain.",
   dateFields: [
     {
       id: "timestamp",

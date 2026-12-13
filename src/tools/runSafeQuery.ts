@@ -11,7 +11,7 @@ export const runSafeQueryInputShape = {
   body: z
     .record(z.string(), z.unknown())
     .describe(
-      "Constrained OpenSearch _search body. query is required and must include a bounded ISO 8601 range on the dataset's date field (jobs: EndTime or @timestamp; osdf: @timestamp), at the top level or in bool.filter. Supports term/terms/range/bool(filter, must_not) clauses and terms/date_histogram/sum/value_count aggregations on the dataset's allowlisted fields. size defaults to 0."
+      "Constrained OpenSearch _search body. query is required and must include a bounded ISO 8601 range on the dataset's date field (jobs: EndTime or @timestamp; osdf: @timestamp), at the top level or in bool.filter. Supports term/terms/range/bool(filter, must_not) clauses and terms/date_histogram/sum/value_count/min/max aggregations on the dataset's allowlisted fields. size defaults to 0."
     )
 };
 

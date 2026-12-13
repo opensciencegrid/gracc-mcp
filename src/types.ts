@@ -66,7 +66,7 @@ export interface MetricDefinition {
   label: string;
   description: string;
   unit: string;
-  aggregation: "sum" | "value_count" | "doc_count";
+  aggregation: "sum" | "value_count" | "doc_count" | "min" | "max";
   aliases: string[];
   notes?: string[];
 }

@@ -105,6 +105,41 @@ export const OSDF_METRICS: MetricDefinition[] = [
     unit: "transfers",
     aggregation: "sum",
     aliases: ["transfers", "doc_count", "files", "file_transfers"]
+  },
+  {
+    id: "file_size_sum",
+    field: "filesize_sum",
+    label: "File Size Sum",
+    description:
+      "Size of the file each transfer opened, summed over transfers. A file counts once per transfer that opened it, so this is not a data volume; use bytes_read for that. Divide by transfer_count for the average file size per transfer.",
+    unit: "bytes",
+    aggregation: "sum",
+    aliases: ["filesize_sum", "file_size", "filesize", "total_file_size"],
+    notes: [
+      "Every transfer record carries a file size, so file_size_sum / transfer_count is the average file size per transfer.",
+      "With HTTPS each range request is its own transfer, so origins serving partial reads of large files add the full file size for every read: file_size_sum is often hundreds of times bytes_read.",
+      "Before 2026 it is distorted by impossible file sizes; see the dataset caveats."
+    ]
+  },
+  {
+    id: "file_size_max",
+    field: "filesize_max",
+    label: "Largest File Size",
+    description: "Size of the largest file any matching transfer opened.",
+    unit: "bytes",
+    aggregation: "max",
+    aliases: ["filesize_max", "max_file_size", "largest_file_size"],
+    notes: ["Values above about 100 TB are bad reports, not real files; they are common before 2026."]
+  },
+  {
+    id: "file_size_min",
+    field: "filesize_min",
+    label: "Smallest File Size",
+    description: "Size of the smallest file any matching transfer opened. Often 0.",
+    unit: "bytes",
+    aggregation: "min",
+    aliases: ["filesize_min", "min_file_size", "smallest_file_size"],
+    notes: ["Negative values are bad reports, not real files; they are common before 2026."]
   }
 ];
 
@@ -119,7 +154,9 @@ export const OSDF_CAVEATS = [
   "Whether bytes_read includes vector-read bytes (bytes_read_vectored) has not been verified; report them separately.",
   "server_hostname is often localhost for containerized caches; prefer site.",
   "Paths below the top-level namespace are not exposed because they often contain usernames.",
-  'Transfers whose namespace could not be determined are grouped under "unknown directory".'
+  'Transfers whose namespace could not be determined are grouped under "unknown directory".',
+  "file_size_sum counts a file's size once per transfer that opened it, not once per distinct file, and with HTTPS each range request is a transfer. It is not a data volume: in 2026 it summed to about 600 times bytes_read, and at origins serving partial reads of large files (NCAR_OSDF_ORIGIN, December 2026) to over 10,000 times.",
+  "Some servers reported impossible file sizes: negative, or above 100 TB. Before 2026 every year has tens to hundreds of millions of transfers in summary records with such values, which make file_size_sum, file_size_max and file_size_min unreliable for those years. In 2026 they are rare (T2_US_Purdue_EOS in January, ITB-GLOBUS-ORIGIN in February). Check file_size_max and file_size_min before trusting a file size result."
 ];
 
 export const OSDF_SOURCES: SourceNote[] = [
@@ -144,5 +181,8 @@ export const OSDF_OBSERVED_MAPPING: Record<string, string> = {
   read_sum: "double",
   write_sum: "double",
   readv_sum: "double",
+  filesize_sum: "double",
+  filesize_max: "double",
+  filesize_min: "double",
   doc_count: "float"
 };

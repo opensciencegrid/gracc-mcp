@@ -42,6 +42,7 @@ const ALLOWED_TOP_LEVEL_KEYS = new Set([
 const RANGE_OPERATORS = new Set(["gt", "gte", "lt", "lte"]);
 const INTERVALS = new Set(["day", "week", "month"]);
 const SORT_DIRECTIONS = new Set(["asc", "desc"]);
+const METRIC_AGGS = ["sum", "value_count", "min", "max"];
 const AGG_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_AGG_DEPTH = 2;
 const MAX_SORT_CLAUSES = 5;
@@ -312,10 +313,10 @@ const buildTermsOrder = (order: unknown, childAggs: unknown, name: string): Reco
 
   if (key !== "_count" && key !== "_key") {
     const child = isPlainObject(childAggs) ? childAggs[key] : undefined;
-    const isMetricChild = isPlainObject(child) && ("sum" in child || "value_count" in child);
+    const isMetricChild = isPlainObject(child) && METRIC_AGGS.some((metricAgg) => metricAgg in child);
     if (!isMetricChild) {
       throw new Error(
-        `"terms.order" key "${key}" in "${name}" must be _count, _key, or the name of a sum/value_count sub-aggregation.`
+        `"terms.order" key "${key}" in "${name}" must be _count, _key, or the name of a sum/value_count/min/max sub-aggregation.`
       );
     }
   }
@@ -337,7 +338,7 @@ const buildAgg = (
   const operators = Object.keys(agg).filter((key) => key !== "aggs");
   if (operators.length !== 1) {
     throw new Error(
-      `Aggregation "${name}" must define exactly one of terms, date_histogram, sum, value_count.`
+      `Aggregation "${name}" must define exactly one of terms, date_histogram, sum, value_count, min, max.`
     );
   }
 
@@ -349,12 +350,14 @@ const buildAgg = (
 
   switch (operator) {
     case "sum":
-    case "value_count": {
+    case "value_count":
+    case "min":
+    case "max": {
       assertOnlyKeys(body, ["field"], `${operator} aggregation "${name}"`);
       const field = resolveField(body.field, `${operator} field in "${name}"`, ctx.dataset);
-      if (operator === "sum" && field.kind !== "metric") {
+      if (operator !== "value_count" && field.kind !== "metric") {
         throw new Error(
-          `sum aggregation "${name}" requires a metric field such as ${exampleFields(ctx.dataset, "metric")}; got ${field.name}.`
+          `${operator} aggregation "${name}" requires a metric field such as ${exampleFields(ctx.dataset, "metric")}; got ${field.name}.`
         );
       }
       if (agg.aggs !== undefined) {
@@ -433,7 +436,7 @@ const buildAgg = (
 
     default:
       throw new Error(
-        `Unsupported aggregation "${operator}" in "${name}". Allowed: terms, date_histogram, sum, value_count.`
+        `Unsupported aggregation "${operator}" in "${name}". Allowed: terms, date_histogram, sum, value_count, min, max.`
       );
   }
 };

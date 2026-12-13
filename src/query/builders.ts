@@ -101,16 +101,8 @@ const buildMetricAggregation = (metricId: string, dataset: Dataset) => {
     throw new Error(`Metric "${metricId}" is missing a backing field.`);
   }
 
-  if (metric.aggregation === "value_count") {
-    return {
-      value_count: {
-        field: metric.field
-      }
-    };
-  }
-
   return {
-    sum: {
+    [metric.aggregation]: {
       field: metric.field
     }
   };

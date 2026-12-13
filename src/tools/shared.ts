@@ -20,7 +20,7 @@ export const datasetSchema = z
   .enum(DATASET_IDS)
   .optional()
   .describe(
-    'Which data to query: "jobs" (default) for GRACC job accounting, or "osdf" for OSDF data transfers (bytes read and written, transfer counts). Call list_dimensions with the same dataset to see its fields.'
+    'Which data to query: "jobs" (default) for GRACC job accounting, or "osdf" for OSDF data transfers (bytes read and written, transfer counts, file sizes). Call list_dimensions with the same dataset to see its fields.'
   );
 
 export const defaultSummaryMetricIds = JOBS.defaultSummaryMetrics;

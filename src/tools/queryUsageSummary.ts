@@ -14,7 +14,7 @@ export const queryUsageSummaryInputShape = {
     .max(8)
     .optional()
     .describe(
-      "Metric ids. jobs: job_count, core_hours, wall_duration_seconds, cpu_duration_seconds, processor_count_sum, gpu_hours, and more. osdf: bytes_read, bytes_written, bytes_read_vectored, transfer_count. Defaults to the dataset's main metrics."
+      "Metric ids. jobs: job_count, core_hours, wall_duration_seconds, cpu_duration_seconds, processor_count_sum, gpu_hours, and more. osdf: bytes_read, bytes_written, bytes_read_vectored, transfer_count, file_size_sum, file_size_max, file_size_min. Defaults to the dataset's main metrics."
     ),
   filters: filtersSchema.describe(
     "Exact-match filters keyed by supported dimension id or field name. Examples: jobs {\"vo_name\":\"ligo\",\"resource_type\":\"Payload\"}; osdf {\"namespace\":\"/ospool\"}"
